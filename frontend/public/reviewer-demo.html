@@ -1,0 +1,171 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="robots" content="noindex,nofollow">
+    <meta name="description" content="A read-only QSARify reviewer demo using synthetic fixture data.">
+    <title>QSARify Reviewer Demo</title>
+    <link rel="stylesheet" href="/reviewer-demo.css">
+    <script src="/reviewer-demo.js" defer></script>
+  </head>
+  <body>
+    <a class="skip-link" href="#main-content">Skip to demo content</a>
+    <header class="site-header">
+      <div class="brand" aria-label="QSARify">
+        <svg class="brand-mark" viewBox="0 0 40 40" aria-hidden="true">
+          <ellipse cx="20" cy="20" rx="15" ry="7" transform="rotate(45 20 20)" />
+          <ellipse cx="20" cy="20" rx="15" ry="7" transform="rotate(-45 20 20)" />
+          <circle cx="20" cy="20" r="2.3" />
+        </svg>
+        <span>QSARify</span>
+      </div>
+      <div class="header-state" aria-label="Demo access status">
+        <span class="state-dot" aria-hidden="true"></span>
+        Public reviewer demo
+        <span class="state-divider" aria-hidden="true"></span>
+        No sign-in
+      </div>
+    </header>
+
+    <main id="main-content" class="page-shell">
+      <section class="intro" aria-labelledby="page-title">
+        <div class="intro-copy">
+          <h1 id="page-title">Explore a QSAR study workflow</h1>
+          <p>Move through a fixed example of how QSARify connects a research question, evidence review, dataset preparation, model review, and prediction.</p>
+        </div>
+        <div class="fixture-banner" role="note">
+          <svg class="fixture-symbol" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5m0-8h.01"/></svg>
+          <span><strong>Synthetic fixture data</strong><br>Every target, study, assay, model, and sample output is fictional.</span>
+        </div>
+      </section>
+
+      <section class="workflow" aria-label="Read-only demo workflow">
+        <div class="workflow-head">
+          <div>
+            <h2>From question to prediction preview</h2>
+          </div>
+          <p class="step-count" id="step-count" aria-live="polite">Step 1 of 8</p>
+        </div>
+
+        <nav class="step-rail" aria-label="Demo steps">
+          <button class="step is-active" type="button" data-step="0" aria-current="step"><span class="step-number">1</span><span>Question</span></button>
+          <button class="step" type="button" data-step="1"><span class="step-number">2</span><span>Evidence</span></button>
+          <button class="step" type="button" data-step="2"><span class="step-number">3</span><span>Target</span></button>
+          <button class="step" type="button" data-step="3"><span class="step-number">4</span><span>Dataset</span></button>
+          <button class="step" type="button" data-step="4"><span class="step-number">5</span><span>Training</span></button>
+          <button class="step" type="button" data-step="5"><span class="step-number">6</span><span>Candidate</span></button>
+          <button class="step" type="button" data-step="6"><span class="step-number">7</span><span>Playground</span></button>
+          <button class="step" type="button" data-step="7"><span class="step-number">8</span><span>Deployment</span></button>
+        </nav>
+        <p class="rail-hint">Swipe or scroll to see all 8 steps <span aria-hidden="true">→</span></p>
+
+        <div class="workspace-grid">
+          <div class="station-wrap">
+            <section class="station-panel" data-panel="0" aria-labelledby="station-title-0">
+              <div class="station-topline"><span class="status-chip status-violet">Example input</span></div>
+              <h3 id="station-title-0">Research question</h3>
+              <p class="station-lead">The first step starts with a question, then keeps the evidence trail attached as the study moves forward.</p>
+              <blockquote class="question-prompt">Which fictional target has enough example records to demonstrate a QSAR study workflow?</blockquote>
+              <p class="inline-note">This invented prompt stays in the browser and is never submitted.</p>
+            </section>
+
+            <section class="station-panel" data-panel="1" aria-labelledby="station-title-1" hidden>
+              <div class="station-topline"><span class="status-chip status-green">Snapshot attached</span></div>
+              <h3 id="station-title-1">Evidence review</h3>
+              <p class="station-lead">A report can keep sources beside the target statements they support. These cards show the shape of that evidence record.</p>
+              <div class="evidence-list">
+                <article class="evidence-row"><span class="record-id">FIXTURE-SRC-01</span><div><h4>Synthetic evidence record A</h4><p>Example record text for interface review. This is not a publication, DOI, PMID, or retrieved finding.</p></div><span class="status-chip status-amber">Synthetic</span></article>
+                <article class="evidence-row"><span class="record-id">FIXTURE-SRC-02</span><div><h4>Synthetic database record B</h4><p>Illustrates provenance fields that can accompany an evidence item.</p></div><span class="status-chip status-amber">Synthetic</span></article>
+              </div>
+            </section>
+
+            <section class="station-panel" data-panel="2" aria-labelledby="station-title-2" hidden>
+              <div class="station-topline"><span class="status-chip status-amber">Illustrative labels</span></div>
+              <h3 id="station-title-2">Target assessment</h3>
+              <p class="station-lead">Target identity, evidence role, modality, and activity coverage are separate fields. Every value below is synthetic.</p>
+              <div class="target-summary">
+                <div><span class="field-label">Fictional target</span><h4>Example kinase A</h4><p class="record-id">DEMO-TARGET-01 · fictional identifier</p></div>
+                <span class="status-chip status-amber">Not a real target</span>
+              </div>
+              <div class="assessment-grid">
+                <div class="assessment-row"><span>Biological relevance</span><strong>Illustrative</strong></div>
+                <div class="assessment-row"><span>Evidence quality</span><strong>Illustrative</strong></div>
+                <div class="assessment-row"><span>QSAR readiness</span><strong>Illustrative</strong></div>
+              </div>
+              <p class="inline-note">The identifiers and scores are illustrative; no database lookup was performed.</p>
+            </section>
+
+            <section class="station-panel" data-panel="3" aria-labelledby="station-title-3" hidden>
+              <div class="station-topline"><span class="status-chip status-green">Fixture snapshot</span></div>
+              <h3 id="station-title-3">Dataset review</h3>
+              <p class="station-lead">This small table shows how a dataset preview can expose endpoint and unit fields before model training.</p>
+              <div class="table-scroll" tabindex="0" aria-label="Scrollable synthetic dataset preview">
+                <table>
+                  <caption>Four synthetic example rows. No experimental measurements.</caption>
+                  <thead><tr><th>Fixture compound</th><th>Endpoint</th><th>Unit</th><th>Activity label</th><th>Source</th></tr></thead>
+                  <tbody>
+                    <tr><td>DEMO-CMPD-001</td><td>IC50</td><td>µM</td><td>Example active</td><td>Fixture</td></tr>
+                    <tr><td>DEMO-CMPD-002</td><td>IC50</td><td>µM</td><td>Example inactive</td><td>Fixture</td></tr>
+                    <tr><td>DEMO-CMPD-003</td><td>IC50</td><td>µM</td><td>Example active</td><td>Fixture</td></tr>
+                    <tr><td>DEMO-CMPD-004</td><td>IC50</td><td>µM</td><td>Example inactive</td><td>Fixture</td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <p class="inline-note">These rows are bundled with the page and remain unchanged.</p>
+            </section>
+
+            <section class="station-panel" data-panel="4" aria-labelledby="station-title-4" hidden>
+              <div class="station-topline"><span class="status-chip status-amber">No training</span></div>
+              <h3 id="station-title-4">Training setup preview</h3>
+              <p class="station-lead">A real study requires explicit endpoint, split, feature, and model choices. This public fixture page does not start training.</p>
+              <dl class="detail-list"><div><dt>Endpoint</dt><dd>IC50 · synthetic fixture</dd></div><div><dt>Data split</dt><dd>Preview only</dd></div><div><dt>Feature preparation</dt><dd>Not run</dd></div><div><dt>Model job</dt><dd>Not created</dd></div></dl>
+              <button class="action-disabled" type="button" disabled>Training is disabled in this demo</button>
+            </section>
+
+            <section class="station-panel" data-panel="5" aria-labelledby="station-title-5" hidden>
+              <div class="station-topline"><span class="status-chip status-muted">Review preview</span></div>
+              <h3 id="station-title-5">Candidate review</h3>
+              <p class="station-lead">A trained candidate would be reviewed before deployment. There is no model, validation run, or performance metric in this demo.</p>
+              <div class="candidate-box"><div><span class="field-label">Model candidate</span><h4>Not created</h4><p>There is no training run, metric, or downloadable artifact in this fixture.</p></div><span class="status-chip status-muted">Preview only</span></div>
+            </section>
+
+            <section class="station-panel" data-panel="6" aria-labelledby="station-title-6" hidden>
+              <div class="station-topline"><span class="status-chip status-amber">No inference</span></div>
+              <h3 id="station-title-6">Prediction interface</h3>
+              <p class="station-lead">A playground accepts a compound and returns a model result. This demo only shows a sample state, with no model execution.</p>
+              <div class="prediction-preview"><span class="field-label">Fictional input</span><strong>DEMO-CMPD-001</strong><span class="prediction-divider"></span><span class="field-label">Output</span><strong class="prediction-muted">Preview unavailable</strong><p>No model or experimental result is associated with this example.</p></div>
+            </section>
+
+            <section class="station-panel" data-panel="7" aria-labelledby="station-title-7" hidden>
+              <div class="station-topline"><span class="status-chip status-amber">No deployment</span></div>
+              <h3 id="station-title-7">Deployment preview</h3>
+              <p class="station-lead">QSARify deployments require a reviewed model and an explicit owner decision. The reviewer demo cannot publish or modify a model.</p>
+              <div class="deployment-state"><span class="deployment-mark" aria-hidden="true"></span><div><strong>No deployment exists</strong><p>No URL, model artifact, or prediction endpoint is created by this fixture.</p></div></div>
+              <button class="action-disabled" type="button" disabled>Deployment is disabled in this demo</button>
+            </section>
+
+            <div class="station-controls">
+              <button class="button-secondary" id="previous-step" type="button" disabled>Previous</button>
+              <button class="button-primary" id="next-step" type="button">Next step</button>
+            </div>
+          </div>
+
+          <aside class="safety-panel" aria-labelledby="safety-title">
+            <div class="safety-heading"><svg class="safety-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 4 4L19 6"/></svg><h2 id="safety-title">Demo safety</h2></div>
+            <p>The page uses only its bundled fictional records and keeps your interactions in this tab.</p>
+            <ul class="safety-list">
+              <li><svg class="check" viewBox="0 0 18 18" aria-hidden="true"><path d="m4 9 3 3 7-7"/></svg>Anonymous access, no account data</li>
+              <li><svg class="check" viewBox="0 0 18 18" aria-hidden="true"><path d="m4 9 3 3 7-7"/></svg>Fictional records only</li>
+              <li><svg class="check" viewBox="0 0 18 18" aria-hidden="true"><path d="m4 9 3 3 7-7"/></svg>Uploads and live lookups are unavailable</li>
+              <li><svg class="check" viewBox="0 0 18 18" aria-hidden="true"><path d="m4 9 3 3 7-7"/></svg>Collection, training, and publishing are disabled</li>
+            </ul>
+            <p class="safety-footnote">Every target, source, compound, and output shown here is fictional.</p>
+          </aside>
+        </div>
+      </section>
+
+      <footer class="page-footer"><span>QSARify reviewer demo</span><span>Static fixture · read-only · no login</span></footer>
+    </main>
+  </body>
+</html>

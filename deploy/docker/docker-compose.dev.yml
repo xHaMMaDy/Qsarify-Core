@@ -1,0 +1,166 @@
+services:
+  backend:
+    image: qsarify-backend:dev
+    build:
+      context: ../../backend
+      dockerfile: Dockerfile.dev
+    env_file: ["${QSARIFY_DOCKER_DEV_ENV_FILE:-./dev.env}"]
+    environment:
+      FLASK_ENV: development
+      QSARIFY_BACKEND_HOST: 0.0.0.0
+      QSARIFY_BACKEND_PORT: 5051
+      QSARIFY_RUNTIME_DIR: /var/lib/qsarify
+      QSARIFY_SESSION_DIR: /var/lib/qsarify/flask_session
+      QSARIFY_UPLOAD_FOLDER: /var/lib/qsarify/uploads
+      QSARIFY_MODEL_ARTIFACT_ROOT: /var/lib/qsarify/models
+      QSARIFY_MODEL_WORKER_URL: http://model-worker:5060
+      QSARIFY_MODEL_WORKER_TOKEN: ${QSARIFY_MODEL_WORKER_TOKEN:-local-development-only-change-me}
+    networks: [default, qsarify_internal]
+    ports: ["5051:5051"]
+    volumes:
+      - ../../backend:/workspace
+      - qsarify_backend_venv:/opt/venv
+      - qsarify_runtime:/var/lib/qsarify
+    depends_on:
+      model-worker:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "/opt/venv/bin/python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:5051/health', timeout=5)"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 60s
+    restart: unless-stopped
+
+  training-worker:
+    image: qsarify-training-worker:dev
+    build:
+      context: ../../backend
+      dockerfile: Dockerfile.dev
+    env_file: ["${QSARIFY_DOCKER_DEV_ENV_FILE:-./dev.env}"]
+    environment:
+      FLASK_ENV: development
+      QSARIFY_RUNTIME_DIR: /var/lib/qsarify
+      QSARIFY_SESSION_DIR: /var/lib/qsarify/flask_session
+      QSARIFY_UPLOAD_FOLDER: /var/lib/qsarify/uploads
+      QSARIFY_MODEL_ARTIFACT_ROOT: /var/lib/qsarify/models
+    command: ["python", "-m", "jobs.run_workspace_training_worker", "--loop", "--poll-seconds", "5"]
+    volumes:
+      - ../../backend:/workspace
+      - qsarify_backend_venv:/opt/venv
+      - qsarify_runtime:/var/lib/qsarify
+    depends_on:
+      backend:
+        condition: service_healthy
+    restart: unless-stopped
+
+  collection-worker:
+    image: qsarify-collection-worker:dev
+    build:
+      context: ../../backend
+      dockerfile: Dockerfile.dev
+    env_file: ["${QSARIFY_DOCKER_DEV_ENV_FILE:-./dev.env}"]
+    environment:
+      FLASK_ENV: development
+      QSARIFY_RUNTIME_DIR: /var/lib/qsarify
+      QSARIFY_SESSION_DIR: /var/lib/qsarify/flask_session
+      QSARIFY_UPLOAD_FOLDER: /var/lib/qsarify/uploads
+      QSARIFY_MODEL_ARTIFACT_ROOT: /var/lib/qsarify/models
+    command: ["python", "-m", "jobs.run_workspace_collection_worker", "--loop", "--poll-seconds", "5"]
+    volumes:
+      - ../../backend:/workspace
+      - qsarify_backend_venv:/opt/venv
+      - qsarify_runtime:/var/lib/qsarify
+    depends_on:
+      backend:
+        condition: service_healthy
+    restart: unless-stopped
+
+  model-worker:
+    image: qsarify-model-worker:dev
+    build:
+      context: ../../backend
+      dockerfile: Dockerfile.dev
+    environment:
+      FLASK_ENV: development
+      QSARIFY_MODEL_ARTIFACT_ROOT: /var/lib/qsarify/models
+      QSARIFY_MODEL_WORKER_HOST: 0.0.0.0
+      QSARIFY_MODEL_WORKER_PORT: 5060
+      QSARIFY_MODEL_WORKER_TOKEN: ${QSARIFY_MODEL_WORKER_TOKEN:-local-development-only-change-me}
+    command: ["python", "-m", "services.isolated_model_worker_server"]
+    user: "10001:10001"
+    cpus: "2.0"
+    mem_limit: 2g
+    pids_limit: 128
+    ulimits:
+      nproc: 128
+      nofile: 256
+    read_only: true
+    tmpfs: ["/tmp:rw,noexec,nosuid,size=64m"]
+    cap_drop: ["ALL"]
+    security_opt: ["no-new-privileges:true"]
+    volumes:
+      - qsarify_runtime:/var/lib/qsarify:ro
+    networks: [qsarify_internal]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:5060/health', timeout=2)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+    restart: unless-stopped
+
+  cleanup-worker:
+    image: qsarify-cleanup-worker:dev
+    build:
+      context: ../../backend
+      dockerfile: Dockerfile.dev
+    environment:
+      FLASK_ENV: development
+      QSARIFY_MODEL_ARTIFACT_ROOT: /var/lib/qsarify/models
+    command: ["python", "-m", "jobs.run_workspace_cleanup", "--loop", "--poll-seconds", "86400"]
+    volumes:
+      - ../../backend:/workspace
+      - qsarify_backend_venv:/opt/venv
+      - qsarify_runtime:/var/lib/qsarify
+    depends_on:
+      backend:
+        condition: service_healthy
+    restart: unless-stopped
+
+  frontend:
+    image: qsarify-frontend:dev
+    build:
+      context: ../../frontend
+      dockerfile: Dockerfile.dev
+    environment:
+      NODE_ENV: development
+      NEXT_TELEMETRY_DISABLED: "1"
+      PORT: 5001
+      HOSTNAME: 0.0.0.0
+      FLASK_BASE: http://backend:5051
+      QSARIFY_PUBLIC_INTERNAL_TOKEN: ${QSARIFY_PUBLIC_INTERNAL_TOKEN:-local-development-only-change-me}
+      NEXT_PUBLIC_SUPABASE_URL: ${NEXT_PUBLIC_SUPABASE_URL:?set NEXT_PUBLIC_SUPABASE_URL in deploy/docker/dev.env}
+      NEXT_PUBLIC_SUPABASE_ANON_KEY: ${NEXT_PUBLIC_SUPABASE_ANON_KEY:?set NEXT_PUBLIC_SUPABASE_ANON_KEY in deploy/docker/dev.env}
+      NEXT_PUBLIC_SITE_URL: ${NEXT_PUBLIC_SITE_URL:-http://localhost:5001}
+      NEXT_PUBLIC_ALLOW_TRUSTED_MODEL_UPLOAD: "false"
+      NEXT_PUBLIC_ENABLE_CLIENT_TELEMETRY: "false"
+    ports: ["5001:5001"]
+    volumes:
+      - ../../frontend:/workspace
+      - qsarify_frontend_node_modules:/workspace/node_modules
+      - qsarify_pnpm_store:/root/.local/share/pnpm/store
+    depends_on:
+      backend:
+        condition: service_healthy
+    restart: unless-stopped
+
+volumes:
+  qsarify_backend_venv:
+  qsarify_frontend_node_modules:
+  qsarify_pnpm_store:
+  qsarify_runtime:
+
+networks:
+  qsarify_internal:
+    internal: true

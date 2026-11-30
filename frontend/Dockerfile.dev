@@ -1,0 +1,17 @@
+FROM node:20-bookworm-slim
+
+WORKDIR /workspace
+RUN corepack enable && corepack prepare pnpm@10.15.0 --activate
+COPY package.json pnpm-lock.yaml ./
+COPY . .
+COPY dev-entrypoint.sh /usr/local/bin/qsarify-frontend-dev-entrypoint
+RUN chmod +x /usr/local/bin/qsarify-frontend-dev-entrypoint
+
+ENV NODE_ENV=development \
+    NEXT_TELEMETRY_DISABLED=1 \
+    PORT=5001 \
+    HOSTNAME=0.0.0.0
+
+EXPOSE 5001
+ENTRYPOINT ["/usr/local/bin/qsarify-frontend-dev-entrypoint"]
+CMD ["pnpm", "dev"]

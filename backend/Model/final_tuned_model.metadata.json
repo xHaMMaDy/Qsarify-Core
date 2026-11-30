@@ -1,0 +1,157 @@
+{
+  "created_at": "2026-08-17T22:55:42.179949+00:00",
+  "input": {
+    "path": "experiments/case-study-2026-08-16/case_study_all_targets.csv",
+    "sha256": "8a06f0d7b0eb66417eeffb1def27da0404698f7d8a64f92f1dc88baa85bc6529",
+    "rows_read": 42374
+  },
+  "model": {
+    "path": "backend/Model/final_tuned_model.pkl",
+    "sha256": "50cf46e3bdd2cc5664471061e1c822cec1acce0ae44578cb6c150b1581cbba67",
+    "estimator": "RandomForestClassifier",
+    "classes": [
+      0,
+      1
+    ],
+    "n_features_in": 2058
+  },
+  "feature_metadata": {
+    "fingerprint_type": "Morgan",
+    "fingerprint_radius": 3,
+    "fingerprint_bits": 2048,
+    "descriptor_names": [
+      "MolWt",
+      "MolLogP",
+      "NumHDonors",
+      "NumHAcceptors",
+      "TPSA"
+    ],
+    "one_hot_column": "target_name",
+    "use_fingerprints": true,
+    "use_descriptors": true,
+    "split_strategy": "full_fit",
+    "data_audit": {
+      "input_rows": 42374,
+      "invalid_label_rows": 0,
+      "invalid_activity_rows": 55,
+      "invalid_smiles_rows": 120,
+      "rows_after_activity_filter": 42319,
+      "rows_after_smiles_filter": 42199,
+      "duplicate_groups_collapsed": 6101,
+      "duplicate_rows_collapsed": 11006,
+      "conflicting_duplicate_groups": 329,
+      "conflicting_duplicate_rows": 2363,
+      "ambiguous_groups_dropped": 0,
+      "ambiguous_rows_dropped": 0,
+      "duplicate_policy": "median standard_value per target/compound when available; otherwise drop conflicting groups",
+      "activity_threshold_nm": 10000.0,
+      "dedup_group_columns": [
+        "target_name",
+        "_canonical_smiles"
+      ]
+    },
+    "one_hot_categories": [
+      [
+        "AChE",
+        "BACE1",
+        "COX-2",
+        "MAO-B",
+        "VISFATIN"
+      ]
+    ],
+    "feature_count": 2058,
+    "feature_order": [
+      "fingerprints",
+      "one_hot",
+      "descriptors"
+    ],
+    "row_count": 31193,
+    "class_distribution": {
+      "0": 6633,
+      "1": 24560
+    },
+    "encoder_fit_scope": "training partition used to verify category coverage",
+    "descriptor_scaler": "StandardScaler",
+    "target_name_order": [
+      "AChE",
+      "BACE1",
+      "COX-2",
+      "MAO-B",
+      "VISFATIN"
+    ],
+    "target_accession_order": [
+      "P22303",
+      "P56817",
+      "P35354",
+      "P27338",
+      "P43490"
+    ]
+  },
+  "training_metadata": {
+    "fit_scope": "full_deduplicated_positive_activity_case_study_table",
+    "seed": 42,
+    "n_estimators": 200,
+    "activity_threshold_nm": 10000.0,
+    "row_count": 31193,
+    "class_distribution": {
+      "0": 6633,
+      "1": 24560
+    },
+    "input_sha256": "8a06f0d7b0eb66417eeffb1def27da0404698f7d8a64f92f1dc88baa85bc6529",
+    "training_fingerprint_count": 31193,
+    "training_fingerprint_packed_width": 256,
+    "training_fingerprint_bits": 2048,
+    "training_fingerprint_sha256": "7dba06c15f001dbebffb1d3737bdfa60d92b6244b1fffe5b4145b6505f95877d",
+    "training_fingerprint_bit_count_min": 7,
+    "training_fingerprint_bit_count_max": 292,
+    "training_fingerprint_by_target": {
+      "AChE": {
+        "row_count": 6640,
+        "packed_width": 256,
+        "bits": 2048,
+        "sha256": "3f18d3b1976ba5ee39494d78ae46b39aa5f8dd544bf70fd6cb12151e3e0c8608",
+        "bit_count_min": 7,
+        "bit_count_max": 147
+      },
+      "BACE1": {
+        "row_count": 8679,
+        "packed_width": 256,
+        "bits": 2048,
+        "sha256": "986d5428cc2e481d4a363aafaedbcd220636c0bb04df7afb03331b1f6fcbff99",
+        "bit_count_min": 10,
+        "bit_count_max": 292
+      },
+      "COX-2": {
+        "row_count": 5312,
+        "packed_width": 256,
+        "bits": 2048,
+        "sha256": "0d81ffe98cdb9c45aa40df5093db4df57321158b4bc73152ccfd86c19b1230a5",
+        "bit_count_min": 10,
+        "bit_count_max": 219
+      },
+      "MAO-B": {
+        "row_count": 6030,
+        "packed_width": 256,
+        "bits": 2048,
+        "sha256": "0198eab8215831304358d80910fb7f023f51e41468b5f9e400fd9a207033feb8",
+        "bit_count_min": 10,
+        "bit_count_max": 216
+      },
+      "VISFATIN": {
+        "row_count": 4532,
+        "packed_width": 256,
+        "bits": 2048,
+        "sha256": "76b1e8e40a7ef129a52cb27a217dc7b7c677e135bb3e0a896b6cc4ad07607feb",
+        "bit_count_min": 32,
+        "bit_count_max": 167
+      }
+    }
+  },
+  "software": {
+    "python": "3.12.0",
+    "numpy": "2.4.4",
+    "pandas": "3.0.3",
+    "rdkit": "2026.03.1",
+    "scikit_learn": "1.8.0"
+  }
+}

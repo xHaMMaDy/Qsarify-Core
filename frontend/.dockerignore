@@ -1,0 +1,11 @@
+node_modules/
+.next/
+.next-build-*/
+.next-stale-*/
+coverage/
+test-results/
+playwright-report/
+logs/
+tsconfig.tsbuildinfo
+.env*
+*.log

@@ -1,0 +1,33 @@
+import { type NextRequest, NextResponse } from "next/server"
+import { getFlaskUrl, getFlaskHeaders, forwardSetCookie } from "@/lib/flask-proxy"
+
+// Proxy hyperparameter tuning requests to the Flask backend so that real tuning is executed
+export async function POST(request: NextRequest) {
+  try {
+    // Read JSON body from the incoming request
+    const body = await request.json()
+
+    // Transform parameter names to match Flask expectations
+    if (Array.isArray(body.model_names) && body.model_names.length > 0) {
+      body.model_name = body.model_names[0]
+      delete body.model_names
+    }
+
+    const headers = await getFlaskHeaders(request, "application/json")
+    const flaskResponse = await fetch(getFlaskUrl("/api/training/tune-hyperparameters"), {
+      method: "POST",
+      headers,
+      body: JSON.stringify(body),
+    })
+
+    const responseText = await flaskResponse.text()
+    const nextResponse = new NextResponse(responseText, { status: flaskResponse.status })
+    nextResponse.headers.set("Content-Type", flaskResponse.headers.get("content-type") || "application/json")
+    forwardSetCookie(flaskResponse, nextResponse)
+
+    return nextResponse
+  } catch (error) {
+    console.error("Error proxying tune-hyperparameters request to Flask:", error)
+    return NextResponse.json({ error: "Tuning service unavailable" }, { status: 503 })
+  }
+}

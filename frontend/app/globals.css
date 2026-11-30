@@ -1,0 +1,742 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* ============================================================================
+   DESIGN SYSTEM: QSARify Unified Theme
+   Source of Truth: LandingPage design system
+   Primary Color: Red (#e11d48)
+   ============================================================================ */
+
+@layer base {
+  :root {
+    --background: 0 0% 100%;
+    --foreground: 240 10% 3.9%;
+    --card: 0 0% 100%;
+    --card-foreground: 240 10% 3.9%;
+    --popover: 0 0% 100%;
+    --popover-foreground: 240 10% 3.9%;
+    --primary: 346.8 77.2% 49.8%;
+    --primary-glow-06: rgba(225, 29, 72, 0.06);
+    --primary-glow-08: rgba(225, 29, 72, 0.08);
+    --primary-glow-12: rgba(225, 29, 72, 0.12);
+    --primary-glow-30: rgba(225, 29, 72, 0.30);
+    --primary-glow-35: rgba(225, 29, 72, 0.35);
+    --primary-glow-40: rgba(225, 29, 72, 0.40);
+    --primary-glow-50: rgba(225, 29, 72, 0.50);
+    --primary-glow-55: rgba(225, 29, 72, 0.55);
+    --primary-foreground: 355.7 100% 97.3%;
+    --secondary: 240 4.8% 95.9%;
+    --secondary-foreground: 240 5.9% 10%;
+    --muted: 240 4.8% 95.9%;
+    --muted-foreground: 240 3.8% 46.1%;
+    --accent: 240 4.8% 95.9%;
+    --accent-foreground: 240 5.9% 10%;
+    --destructive: 0 84.2% 60.2%;
+    --destructive-foreground: 0 0% 98%;
+    --border: 240 5.9% 90%;
+    --input: 240 5.9% 90%;
+    --ring: 346.8 77.2% 49.8%;
+    --radius: 0.75rem;
+    --header-h: 4rem;
+    --card-border: 240 5.9% 90%;
+  }
+
+  .dark {
+    --background: 20 14.3% 4.1%;
+    --foreground: 0 0% 95%;
+    --card: 24 9.8% 10%;
+    --card-foreground: 0 0% 95%;
+    --popover: 0 0% 9%;
+    --popover-foreground: 0 0% 95%;
+    --primary: 346.8 77.2% 49.8%;
+    --primary-glow-06: rgba(225, 29, 72, 0.06);
+    --primary-glow-08: rgba(225, 29, 72, 0.08);
+    --primary-glow-12: rgba(225, 29, 72, 0.12);
+    --primary-glow-30: rgba(225, 29, 72, 0.30);
+    --primary-glow-35: rgba(225, 29, 72, 0.35);
+    --primary-glow-40: rgba(225, 29, 72, 0.40);
+    --primary-glow-50: rgba(225, 29, 72, 0.50);
+    --primary-glow-55: rgba(225, 29, 72, 0.55);
+    --primary-foreground: 355.7 100% 97.3%;
+    --secondary: 240 3.7% 15.9%;
+    --secondary-foreground: 0 0% 98%;
+    --muted: 0 0% 15%;
+    --muted-foreground: 240 5% 64.9%;
+    --accent: 12 6.5% 15.1%;
+    --accent-foreground: 0 0% 98%;
+    --destructive: 0 62.8% 30.6%;
+    --destructive-foreground: 0 85.7% 97.3%;
+    --border: 240 3.7% 15.9%;
+    --input: 240 3.7% 15.9%;
+    --ring: 346.8 77.2% 49.8%;
+    --card-border: 240 3.7% 15.9%;
+
+    /* Sidebar tokens */
+    --sidebar: 20 14.3% 6%;
+    --sidebar-foreground: 0 0% 95%;
+    --sidebar-primary: 346.8 77.2% 49.8%;
+    --sidebar-primary-foreground: 355.7 100% 97.3%;
+    --sidebar-accent: 12 6.5% 15.1%;
+    --sidebar-accent-foreground: 0 0% 98%;
+    --sidebar-border: 240 3.7% 15.9%;
+    --sidebar-ring: 346.8 77.2% 49.8%;
+
+    /* Chart colors */
+    --chart-1: 346.8 77.2% 49.8%;
+    --chart-2: 142.1 76.2% 36.3%;
+    --chart-3: 47.9 95.8% 53.1%;
+    --chart-4: 262.1 83.3% 57.8%;
+    --chart-5: 199.4 95.5% 53.8%;
+  }
+}
+
+@layer base {
+  * {
+    @apply border-border;
+  }
+
+  body {
+    @apply bg-background text-foreground;
+  }
+
+  h1, h2, h3, h4, h5, h6 {
+    @apply tracking-tight font-heading font-semibold;
+  }
+
+  :focus-visible {
+    outline: 2px solid hsl(var(--ring));
+    outline-offset: 2px;
+  }
+}
+
+@layer utilities {
+  .text-balance {
+    text-wrap: balance;
+  }
+}
+
+@layer components {
+  .surface-base {
+    @apply bg-background text-foreground;
+  }
+
+  .surface-raised {
+    @apply bg-card border border-border rounded-xl;
+  }
+
+  .surface-interactive {
+    @apply bg-muted border border-border rounded-lg transition-colors;
+  }
+
+  .btn-primary {
+    @apply inline-flex items-center justify-center rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground hover:bg-primary/90 transition-colors;
+  }
+
+  .btn-secondary-text {
+    @apply inline-flex items-center text-sm font-medium text-muted-foreground hover:text-foreground transition-colors;
+  }
+}
+
+/* ============================================================================
+   GLASSMORPHIC COMPONENTS
+   ============================================================================ */
+
+@layer components {
+  .glassmorphic-card {
+    background-color: hsl(var(--card));
+    border: 1px solid hsl(var(--border));
+    border-radius: var(--radius);
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
+    transition: box-shadow 200ms ease;
+  }
+
+  .glassmorphic-card:hover {
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
+  }
+
+  .glassmorphic-inner-card {
+    background-color: hsl(var(--muted));
+    border: 1px solid hsl(var(--border));
+    border-radius: var(--radius);
+  }
+
+  .glass-card {
+    @apply glassmorphic-card;
+  }
+}
+
+/* ============================================================================
+   BUTTONS (simplified — no neumorphic shadows)
+   ============================================================================ */
+
+/* ============================================================================
+   ACCENT BORDERS (simplified — no glow/gradient effects)
+   ============================================================================ */
+
+@layer components {
+  .border-accent-primary {
+    border: 1px solid hsl(var(--primary) / 0.3);
+    transition: border-color 200ms;
+  }
+  .border-accent-primary:hover {
+    border-color: hsl(var(--primary) / 0.6);
+  }
+}
+
+/* ============================================================================
+   SPACING UTILITIES
+   ============================================================================ */
+
+@layer components {
+  .section-spacing {
+    @apply py-12 md:py-24;
+  }
+
+  .container-padding {
+    @apply px-6 md:px-8;
+  }
+}
+
+/* ============================================================================
+   HEADER STYLES - Unified with LandingPage
+   ============================================================================ */
+
+.site-header {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 50;
+  height: var(--header-h);
+  transition: all 300ms ease;
+}
+
+.site-header.transparent {
+  background: transparent;
+}
+
+.site-header.scrolled {
+  background: hsl(var(--background) / 0.95);
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
+  border-bottom: 1px solid hsl(var(--border) / 0.4);
+}
+
+/* Nav link with red accent underline */
+.nav-link-unified {
+  position: relative;
+  padding: 0.5rem 0.75rem;
+  font-size: 0.875rem;
+  font-weight: 500;
+  color: hsl(var(--muted-foreground));
+  transition: color 200ms;
+  text-decoration: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.nav-link-unified:hover {
+  color: hsl(var(--foreground));
+}
+
+.nav-link-unified::after {
+  content: "";
+  position: absolute;
+  left: 0.75rem;
+  right: 0.75rem;
+  bottom: 0;
+  height: 2px;
+  background: hsl(var(--primary));
+  transform: scaleX(0);
+  transform-origin: left;
+  transition: transform 200ms ease;
+}
+
+.nav-link-unified:hover::after {
+  transform: scaleX(1);
+}
+
+/* Logo styling */
+.logo-unified {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  text-decoration: none;
+}
+
+.logo-unified svg {
+  width: 1.5rem;
+  height: 1.5rem;
+  color: hsl(var(--primary));
+}
+
+.logo-unified span {
+  font-family: var(--font-heading);
+  font-size: 1.25rem;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  color: hsl(var(--foreground));
+}
+
+/* ============================================================================
+   MOBILE MENU
+   ============================================================================ */
+
+.mobile-menu-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  background: hsl(var(--background) / 0.5);
+  backdrop-filter: blur(4px);
+}
+
+.mobile-menu-panel {
+  position: fixed;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 50;
+  width: 100%;
+  max-width: 20rem;
+  background: hsl(var(--background));
+  border-left: 1px solid hsl(var(--border));
+  box-shadow: -4px 0 24px rgba(0, 0, 0, 0.2);
+}
+
+.mobile-nav-link {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.75rem 1rem;
+  font-size: 1rem;
+  font-weight: 500;
+  color: hsl(var(--foreground));
+  border-radius: var(--radius);
+  transition: background 200ms;
+}
+
+.mobile-nav-link:hover {
+  background: hsl(var(--muted));
+}
+
+/* ============================================================================
+   FOOTER STYLES
+   ============================================================================ */
+
+.site-footer {
+  border-top: 1px solid hsl(var(--border));
+  background: hsl(var(--background));
+}
+
+.footer-link {
+  font-size: 0.875rem;
+  color: hsl(var(--muted-foreground));
+  transition: color 200ms;
+  opacity: 0.7;
+}
+
+.footer-link:hover {
+  color: hsl(var(--foreground));
+  opacity: 1;
+}
+
+/* ============================================================================
+   SCROLLBAR STYLES - Red themed
+   ============================================================================ */
+
+/* Global page scrollbar */
+html {
+  scrollbar-width: thin;
+  scrollbar-color: hsl(347 77% 50% / 0.35) transparent;
+}
+
+html::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+html::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+html::-webkit-scrollbar-thumb {
+  background: hsl(347 77% 50% / 0.3);
+  border-radius: 9999px;
+}
+
+html::-webkit-scrollbar-thumb:hover {
+  background: hsl(347 77% 50% / 0.55);
+}
+
+html::-webkit-scrollbar-thumb:active {
+  background: hsl(347 77% 50% / 0.7);
+}
+
+html::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
+/* Preserve scrollbars for scrollable elements */
+.overflow-y-auto,
+.overflow-auto,
+.scrollable,
+[data-radix-scroll-area-viewport] {
+  scrollbar-width: thin;
+  scrollbar-color: hsl(var(--primary)) transparent;
+}
+
+.overflow-y-auto::-webkit-scrollbar,
+.overflow-auto::-webkit-scrollbar,
+.scrollable::-webkit-scrollbar,
+[data-radix-scroll-area-viewport]::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+.overflow-y-auto::-webkit-scrollbar-track,
+.overflow-auto::-webkit-scrollbar-track,
+.scrollable::-webkit-scrollbar-track,
+[data-radix-scroll-area-viewport]::-webkit-scrollbar-track {
+  background: transparent;
+  border-radius: 10px;
+}
+
+.overflow-y-auto::-webkit-scrollbar-thumb,
+.overflow-auto::-webkit-scrollbar-thumb,
+.scrollable::-webkit-scrollbar-thumb,
+[data-radix-scroll-area-viewport]::-webkit-scrollbar-thumb {
+  background: linear-gradient(135deg, hsl(var(--primary)), hsl(346.8 77.2% 40%));
+  border-radius: 10px;
+  min-height: 20px;
+}
+
+.overflow-y-auto::-webkit-scrollbar-thumb:hover,
+.overflow-auto::-webkit-scrollbar-thumb:hover,
+.scrollable::-webkit-scrollbar-thumb:hover,
+[data-radix-scroll-area-viewport]::-webkit-scrollbar-thumb:hover {
+  background: linear-gradient(135deg, hsl(346.8 77.2% 55%), hsl(var(--primary)));
+}
+
+/* Table scrollbars */
+table, .table, .data-table, .file-preview-table {
+  scrollbar-width: thin;
+  scrollbar-color: hsl(var(--primary)) transparent;
+}
+
+table::-webkit-scrollbar,
+.table::-webkit-scrollbar,
+.data-table::-webkit-scrollbar,
+.file-preview-table::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+table::-webkit-scrollbar-thumb,
+.table::-webkit-scrollbar-thumb,
+.data-table::-webkit-scrollbar-thumb,
+.file-preview-table::-webkit-scrollbar-thumb {
+  background: linear-gradient(135deg, hsl(var(--primary)), hsl(346.8 77.2% 40%));
+  border-radius: 10px;
+}
+
+/* ============================================================================
+   FILE PREVIEW TABLE STYLES
+   ============================================================================ */
+
+.file-preview-table {
+  @apply w-full border-collapse;
+}
+
+.file-preview-table th {
+  @apply bg-muted/50 text-muted-foreground font-medium text-xs uppercase tracking-wider px-3 py-2 text-left border-b border-border;
+}
+
+.file-preview-table td {
+  @apply text-foreground/80 text-sm px-3 py-2 border-b border-border/50;
+}
+
+.file-preview-table tr:hover {
+  @apply bg-muted/30;
+}
+
+.file-preview-table tr:nth-child(even) {
+  @apply bg-muted/20;
+}
+
+/* ============================================================================
+   TAB SYSTEM
+   ============================================================================ */
+
+.tab-link {
+  transition: all 0.3s ease;
+  border-bottom: 3px solid transparent;
+}
+
+.tab-link.active {
+  color: hsl(var(--primary));
+  border-bottom-color: hsl(var(--primary));
+}
+
+.tab-link.disabled {
+  color: hsl(var(--muted-foreground));
+  cursor: not-allowed;
+  pointer-events: none;
+  opacity: 0.5;
+}
+
+.tab-content.active {
+  animation: fadeIn 0.5s ease;
+}
+
+@keyframes fadeIn {
+  from { opacity: 0; transform: translateY(10px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+/* ============================================================================
+   BUTTON & FORM STYLES
+   ============================================================================ */
+
+.action-button {
+  transition: all 0.3s ease;
+}
+
+.action-button:not(:disabled):hover {
+  transform: translateY(-2px);
+  box-shadow: 0 10px 15px -3px hsl(var(--primary) / 0.2), 0 4px 6px -2px hsl(var(--primary) / 0.1);
+}
+
+.file-input-label {
+  border: 2px dashed hsl(var(--border));
+  transition: all 0.3s ease;
+}
+
+.file-input-label:hover,
+.file-input-label.dragover {
+  border-color: hsl(var(--primary));
+  background-color: hsl(var(--primary) / 0.1);
+}
+
+/* ============================================================================
+   ADMIN DASHBOARD
+   ============================================================================ */
+
+.admin-card {
+  background: hsl(var(--card) / 0.6);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  border: 1px solid hsl(var(--border));
+  border-radius: 1rem;
+  transition: all 0.3s ease;
+  box-shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.2);
+}
+
+.admin-card:hover {
+  background: hsl(var(--card) / 0.8);
+  transform: translateY(-2px);
+}
+
+.admin-sidebar {
+  background: hsl(var(--sidebar));
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  border-right: 1px solid hsl(var(--sidebar-border));
+}
+
+.admin-sidebar-item {
+  padding: 0.75rem 1rem;
+  border-radius: var(--radius);
+  transition: all 0.3s ease;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  color: hsl(var(--sidebar-foreground));
+  text-decoration: none;
+}
+
+.admin-sidebar-item:hover {
+  background: hsl(var(--sidebar-accent));
+  color: hsl(var(--sidebar-primary));
+}
+
+.admin-sidebar-item.active {
+  background: hsl(var(--sidebar-primary));
+  color: hsl(var(--sidebar-primary-foreground));
+}
+
+/* ============================================================================
+   ANIMATIONS
+   ============================================================================ */
+
+@keyframes gradient {
+  0%, 100% { background-position: 0% 50%; }
+  50% { background-position: 100% 50%; }
+}
+
+.animate-gradient {
+  background-size: 200% auto;
+  animation: none;
+}
+
+@keyframes float {
+  0%, 100% { transform: translateY(0px); }
+  50% { transform: translateY(-20px); }
+}
+
+.animate-float {
+  animation: none;
+}
+
+@keyframes shimmer {
+  0% { background-position: -200% center; }
+  100% { background-position: 200% center; }
+}
+
+.animate-shimmer {
+  background-size: 200% auto;
+  animation: none;
+}
+
+@keyframes fadeInUp {
+  from { opacity: 0; transform: translateY(30px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+.animate-fade-in-up {
+  animation: fadeInUp 0.6s ease forwards;
+}
+
+@keyframes scaleIn {
+  from { opacity: 0; transform: scale(0.9); }
+  to { opacity: 1; transform: scale(1); }
+}
+
+.animate-scale-in {
+  animation: scaleIn 0.5s ease forwards;
+}
+
+@keyframes spin {
+  to { transform: rotate(360deg); }
+}
+
+.loader {
+  border: 2px solid hsl(var(--muted));
+  border-top-color: hsl(var(--primary));
+  animation: spin 1s linear infinite;
+}
+
+/* Stagger animation delays */
+.stagger-animation > *:nth-child(1) { animation-delay: 0ms; }
+.stagger-animation > *:nth-child(2) { animation-delay: 100ms; }
+.stagger-animation > *:nth-child(3) { animation-delay: 200ms; }
+.stagger-animation > *:nth-child(4) { animation-delay: 300ms; }
+.stagger-animation > *:nth-child(5) { animation-delay: 400ms; }
+.stagger-animation > *:nth-child(6) { animation-delay: 500ms; }
+
+/* Pulse ring effect */
+.pulse-ring {
+  position: relative;
+}
+
+.pulse-ring::after {
+  content: '';
+  position: absolute;
+  inset: -4px;
+  border-radius: inherit;
+  border: 2px solid hsl(var(--primary) / 0.5);
+  animation: none;
+}
+
+@keyframes pulse-ring {
+  0% { transform: scale(1); opacity: 1; }
+  100% { transform: scale(1.1); opacity: 0; }
+}
+
+/* Smooth scroll */
+html {
+  scroll-behavior: smooth;
+}
+
+/* ============================================================================
+   LEGACY SUPPORT - Deprecated styles kept for compatibility
+   ============================================================================ */
+
+/* Hero CTA - now uses primary color */
+.hero-cta {
+  @apply inline-flex items-center gap-2 rounded-full px-6 py-3 font-semibold text-primary-foreground bg-primary hover:bg-primary/90 transition;
+}
+
+.section-title {
+  @apply text-3xl md:text-4xl font-heading font-bold text-center my-12;
+}
+
+/* Link styling */
+a {
+  @apply text-primary hover:text-primary/80 underline-offset-4;
+}
+
+/* Team card styles */
+.team-card img {
+  @apply w-20 h-20 rounded-full object-cover border-2 border-border flex-shrink-0;
+}
+
+.team-card:hover {
+  border-color: hsl(var(--primary));
+  transform: translateY(-4px) scale(1.02);
+}
+
+/* Changelog content styling */
+#changelog-content h3 {
+  font-family: var(--font-heading);
+  font-size: 1.25rem;
+  font-weight: 700;
+  color: hsl(var(--foreground));
+  margin-top: 1.5rem;
+  margin-bottom: 0.75rem;
+  padding-bottom: 0.5rem;
+  border-bottom: 1px solid hsl(var(--border));
+}
+
+#changelog-content ul {
+  list-style-type: disc;
+  padding-left: 1.5rem;
+}
+
+#changelog-content pre {
+  background-color: hsl(var(--muted));
+  border: 1px solid hsl(var(--border));
+  border-radius: var(--radius);
+  padding: 1rem;
+  overflow-x: auto;
+  white-space: pre-wrap;
+  word-wrap: break-word;
+}
+
+/* ============================================================================
+   FADE-IN-SCALE ANIMATION
+   ============================================================================ */
+
+@keyframes fadeInScale {
+  from { opacity: 0; transform: scale(0.95); }
+  to { opacity: 1; transform: scale(1); }
+}
+
+.animate-fade-in-scale {
+  animation: fadeInScale 0.3s ease-out;
+}
+
+/* ============================================================================
+   ACCESSIBILITY: Reduced Motion
+   ============================================================================ */
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

@@ -1,0 +1,7 @@
+# QSARify Changelog
+
+## 2.0.0
+
+- Consolidated the QSARify data collection, model training, tuning, and prediction workflows.
+- Added local changelog delivery so the application does not depend on an unrelated external repository.
+- Continued preparation for the open-source software release and reproducible publication package.
