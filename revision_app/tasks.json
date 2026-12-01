@@ -40,8 +40,13 @@
   ],
   "network": false,
   "verify": true,
-  "status": "queued",
-  "after": "A1_anonymous_access"
+  "status": "done",
+  "after": "A1_anonymous_access",
+  "account": "w08",
+  "started": "2026-12-01_0229",
+  "finished": "2026-12-01_0232",
+  "report": "revision_app/reports/A2_csp_cloudflare_insights_REPORT.md",
+  "threadId": "01a22f01-420a-7da0-b4f2-22012257ab04"
  },
  {
   "id": "A1_anonymous_access__verify",
@@ -77,7 +82,7 @@
   ],
   "network": true,
   "verify": true,
-  "status": "done",
+  "status": "committed",
   "account": "w08",
   "started": "2026-12-01_0200",
   "finished": "2026-12-01_0210",
@@ -99,5 +104,21 @@
   "finished": "2026-12-01_0215",
   "report": "revision_app/reports/A1_anonymous_access_fix__verify_REPORT.md",
   "threadId": "01a22ef0-0317-73a0-b141-8cac0cb10587"
+ },
+ {
+  "id": "A2_csp_cloudflare_insights__verify",
+  "title": "Cross-check of A2_csp_cloudflare_insights",
+  "model": "gpt-6.2-sol",
+  "effort": "high",
+  "mode": "read",
+  "paths": [],
+  "brief": "_verify_A2_csp_cloudflare_insights",
+  "verify_of": "A2_csp_cloudflare_insights",
+  "status": "done",
+  "account": "res03",
+  "started": "2026-12-01_0232",
+  "finished": "2026-12-01_0236",
+  "report": "revision_app/reports/A2_csp_cloudflare_insights__verify_REPORT.md",
+  "threadId": "01a22f04-66ca-72c0-be7e-4a4c8b0230da"
  }
 ]
