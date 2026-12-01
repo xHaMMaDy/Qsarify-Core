@@ -17,7 +17,7 @@
   ],
   "network": true,
   "verify": true,
-  "status": "done",
+  "status": "committed",
   "timeout": "4h",
   "account": "w04",
   "started": "2026-12-01_0131",
