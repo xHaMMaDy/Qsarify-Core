@@ -1,0 +1,81 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "QSARify Target Intelligence Report",
+  "type": "object",
+  "required": ["report_version", "query", "provenance", "targets", "limitations"],
+  "properties": {
+    "report_id": {"type": "string"},
+    "report_version": {"type": "string"},
+    "query": {
+      "type": "object",
+      "required": ["question", "retrieved_at"],
+      "properties": {
+        "question": {"type": "string"},
+        "clarifications": {"type": "array", "items": {"type": "string"}},
+        "retrieved_at": {"type": "string", "format": "date-time"}
+      }
+    },
+    "provenance": {
+      "type": "object",
+      "required": ["sources", "ranking", "software"],
+      "properties": {
+        "sources": {"type": "array", "items": {"$ref": "#/$defs/source"}},
+        "ranking": {"$ref": "#/$defs/ranking"},
+        "software": {"type": "object"},
+        "provider": {"type": "object", "properties": {"name": {"type": "string"}, "model": {"type": "string"}}}
+      }
+    },
+    "targets": {"type": "array", "items": {"$ref": "#/$defs/target"}},
+    "limitations": {"type": "array", "items": {"type": "string"}},
+    "safety_notice": {"type": "string"}
+  },
+  "$defs": {
+    "source": {
+      "type": "object",
+      "required": ["source_type", "stable_id", "retrieved_at"],
+      "properties": {
+        "source_type": {"type": "string"},
+        "stable_id": {"type": "string"},
+        "doi": {"type": ["string", "null"]},
+        "url": {"type": ["string", "null"]},
+        "title": {"type": ["string", "null"]},
+        "evidence_tier": {"type": "string"},
+        "retrieved_at": {"type": "string", "format": "date-time"},
+        "license_or_access_note": {"type": ["string", "null"]}
+      }
+    },
+    "ranking": {
+      "type": "object",
+      "required": ["weights", "score_version"],
+      "properties": {
+        "weights": {"type": "object", "required": ["biological_relevance", "evidence_quality", "qsar_readiness"]},
+        "score_version": {"type": "string"}
+      }
+    },
+    "target": {
+      "type": "object",
+      "required": ["rank", "canonical_name", "scores", "evidence", "limitations"],
+      "properties": {
+        "rank": {"type": "integer", "minimum": 1},
+        "canonical_name": {"type": "string"},
+        "identifiers": {"type": "object", "properties": {"uniprot": {"type": ["string", "null"]}, "chembl_target": {"type": ["string", "null"]}}},
+        "scores": {
+          "type": "object",
+          "required": ["biological_relevance", "evidence_quality", "qsar_readiness", "composite"],
+          "properties": {
+            "biological_relevance": {"type": "number"},
+            "evidence_quality": {"type": "number"},
+            "qsar_readiness": {"type": ["number", "null"]},
+            "composite": {"type": ["number", "null"]},
+            "explanations": {"type": "object", "properties": {"composite_unavailable_reason": {"type": "string"}}}
+          }
+        },
+        "evidence": {"type": "array", "items": {"type": "string"}},
+        "conflicts": {"type": "array", "items": {"type": "object"}},
+        "missing_data": {"type": "array", "items": {"type": "string"}},
+        "limitations": {"type": "array", "items": {"type": "string"}},
+        "labels": {"type": "array", "items": {"type": "string"}}
+      }
+    }
+  }
+}

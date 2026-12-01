@@ -1,0 +1,2 @@
+benchmark_version,case_id,disease_label,disease_identifier,aliases,known_target_name,uniprot_accession,chembl_target_id,evidence_source_ids,expected_evidence_tier,expected_qsar_readiness,curator,reviewer,review_date,status,notes
+ti-benchmark-v1,CASE-001,,,,,,,,,,,proposed,

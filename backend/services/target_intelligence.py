@@ -483,11 +483,24 @@ def _score_candidate(candidate: TargetCandidate, weights: Mapping[str, float]) -
         candidate.missing_data.append("Fewer than 50 ChEMBL activity records")
     else:
         qsar = min(100.0, 35.0 + math.log10(activity_count + 1) * 20.0)
-    if qsar is None:
-        available_weight = weights["biological_relevance"] + weights["evidence_quality"]
+    explanations = {
+        "literature_hits": candidate.literature_hits,
+        "evidence_role": candidate.evidence_role,
+        "chembl_activity_count": activity_count,
+        "reviewed_human_uniprot": candidate.uniprot_reviewed,
+        "chembl_status": candidate.chembl_status,
+        "chembl_activity_status": candidate.chembl_activity_status,
+    }
+    available_weight = weights["biological_relevance"] + weights["evidence_quality"]
+    if qsar is not None:
+        composite = biological * weights["biological_relevance"] + evidence * weights["evidence_quality"] + qsar * weights["qsar_readiness"]
+    elif available_weight > 0:
         composite = (biological * weights["biological_relevance"] + evidence * weights["evidence_quality"]) / available_weight
     else:
-        composite = biological * weights["biological_relevance"] + evidence * weights["evidence_quality"] + qsar * weights["qsar_readiness"]
+        composite = None
+        explanations["composite_unavailable_reason"] = (
+            "Composite score unavailable because all weight is assigned to QSAR readiness and ChEMBL could not be checked."
+        )
     labels = []
     if qsar is None:
         labels.append("QSAR readiness unavailable")
@@ -498,16 +511,11 @@ def _score_candidate(candidate: TargetCandidate, weights: Mapping[str, float]) -
     confidence = "high" if biological >= 70 and evidence >= 70 else "medium" if biological >= 45 else "low"
     return {
         "biological_relevance": round(biological, 2), "evidence_quality": round(evidence, 2),
-        "qsar_readiness": round(qsar, 2) if qsar is not None else None, "composite": round(composite, 2), "confidence": confidence,
+        "qsar_readiness": round(qsar, 2) if qsar is not None else None,
+        "composite": round(composite, 2) if composite is not None else None,
+        "confidence": confidence,
         "labels": labels,
-        "explanations": {
-            "literature_hits": candidate.literature_hits,
-            "evidence_role": candidate.evidence_role,
-            "chembl_activity_count": activity_count,
-            "reviewed_human_uniprot": candidate.uniprot_reviewed,
-            "chembl_status": candidate.chembl_status,
-            "chembl_activity_status": candidate.chembl_activity_status,
-        },
+        "explanations": explanations,
     }
 
 
@@ -572,7 +580,14 @@ def run_target_intelligence_search(question: str, *, max_targets: int = 10,
         {"candidate": candidate, "scores": _score_candidate(candidate, weights)}
         for candidate in enriched
     ]
-    ranked.sort(key=lambda item: item["scores"]["composite"], reverse=True)
+
+    def rank_key(item: dict[str, Any]) -> tuple[float, str]:
+        composite = item["scores"]["composite"]
+        if composite is None:
+            return math.inf, item["candidate"].uniprot_accession
+        return -composite, ""
+
+    ranked.sort(key=rank_key)
     targets = []
     for rank, item in enumerate(ranked[:max_targets], start=1):
         candidate: TargetCandidate = item["candidate"]

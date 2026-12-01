@@ -33,7 +33,7 @@ type TargetResult = {
     biological_relevance: number | null
     evidence_quality: number | null
     qsar_readiness: number | null
-    composite: number
+    composite: number | null
     confidence: string
     labels: string[]
     explanations: {
@@ -42,6 +42,7 @@ type TargetResult = {
       reviewed_human_uniprot: boolean
       chembl_status?: string
       chembl_activity_status?: string
+      composite_unavailable_reason?: string
     }
   }
   evidence: string[]
@@ -961,6 +962,9 @@ export default function TargetIntelligencePage() {
                       ))}
                     </div>
                     <div className="mt-4 space-y-2 text-sm text-stone-300">
+                      {target.scores.explanations.composite_unavailable_reason && (
+                        <p className="text-amber-200">{target.scores.explanations.composite_unavailable_reason}</p>
+                      )}
                       <p>Direct literature records: <span className="text-stone-100">{target.scores.explanations.literature_hits}</span></p>
                       <p>ChEMBL activity records: <span className="text-stone-100">{target.scores.explanations.chembl_activity_count ?? "unavailable"}</span></p>
                     </div>

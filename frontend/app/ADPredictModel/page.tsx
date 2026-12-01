@@ -4,6 +4,7 @@ import type React from "react"
 import { useEffect, useState, useRef } from "react"
 import { toast } from "sonner"
 import { computeErrorMessage, readComputeError } from "@/lib/compute-errors"
+import { EXAMPLE_COMPOUNDS } from "@/lib/constants"
 import Link from "next/link"
 import {
   Brain,
@@ -559,15 +560,7 @@ export default function ADPredictModelPage() {
                   <div className="mt-8">
                     <h3 className="text-sm font-medium text-stone-400 mb-3">Example Compounds</h3>
                     <div className="flex flex-wrap gap-2">
-                      {[
-                        { name: "Donepezil", smiles: "COC1=C(C=C2C(=C1)CC(C2=O)CC3CCN(CC3)CC4=CC=CC=C4)OC" },
-                        { name: "Rivastigmine", smiles: "CCN(C)C(=O)OC1=CC=CC(=C1)[C@H](C)N(C)C" },
-                        { name: "Galantamine", smiles: "CN1CC[C@@]23C=C[C@@H](C[C@@H]2OC4=C(C=CC(=C34)C1)OC)O" },
-                        { name: "Memantine", smiles: "CC12CC3CC(C1)(CC(C3)(C2)N)C" },
-                        { name: "Celecoxib", smiles: "CC1=CC=C(C=C1)C2=CC(=NN2C3=CC=C(C=C3)S(=O)(=O)N)C(F)(F)F" },
-                        { name: "Tacrine", smiles: "C1CCC2=NC3=CC=CC=C3C(=C2C1)N" },
-                        { name: "Rasagiline", smiles: "C#CCN[C@@H]1CCC2=CC=CC=C12" },
-                      ].map((ex) => (
+                      {EXAMPLE_COMPOUNDS.alzheimers.map((ex) => (
                         <button
                           key={ex.name}
                           onClick={() => setExample(ex.smiles)}

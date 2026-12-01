@@ -1,0 +1,34 @@
+target_gene,uniprot_accession,modality_stratum,qsar_pooling_rule,notes
+BACE1,P56817,small_molecule,pending_chembl_audit,enzyme target
+ACHE,P22303,small_molecule,pending_chembl_audit,enzyme target
+GSK3B,P49841,small_molecule,pending_chembl_audit,kinase target
+LRRK2,Q5S007,small_molecule,pending_chembl_audit,kinase target
+EGFR,P00533,small_molecule,pending_chembl_audit,kinase target
+ALK,Q9UM73,small_molecule,pending_chembl_audit,kinase target
+ROS1,P08922,small_molecule,pending_chembl_audit,kinase target
+KRAS,P01116,small_molecule,pending_chembl_audit,small-molecule inhibitor track
+BRAF,P15056,small_molecule,pending_chembl_audit,kinase target
+MET,P08581,small_molecule,pending_chembl_audit,kinase target
+RET,P07949,small_molecule,pending_chembl_audit,kinase target
+ERBB2,P04626,small_molecule,pending_chembl_audit,kinase target
+PIK3CA,P42336,small_molecule,pending_chembl_audit,kinase target
+ESR1,P03372,small_molecule,pending_chembl_audit,nuclear receptor target
+DPP4,P27487,small_molecule,pending_chembl_audit,enzyme target
+SLC5A2,P31639,small_molecule,pending_chembl_audit,transporter target
+PPARG,P37231,small_molecule,pending_chembl_audit,nuclear receptor target
+S1PR1,P21453,small_molecule,pending_chembl_audit,GPCR target
+TYK2,P29597,small_molecule,pending_chembl_audit,kinase target
+GLP1R,P43220,small_molecule,review_required,peptide-receptor edge case
+GBA1,P04062,small_molecule,review_required,canonical gene symbol normalized from GBA
+ITGA4,P13612,biologic_antibody,never_pool_with_small_molecules,antibody-dominated target
+MS4A1,P11836,biologic_antibody,never_pool_with_small_molecules,CD20 antibody target
+CD52,P31358,biologic_antibody,never_pool_with_small_molecules,antibody target
+IL6R,P08887,biologic_antibody,never_pool_with_small_molecules,biologic/antibody track
+TNFRSF1A,P19438,biologic_antibody,never_pool_with_small_molecules,receptor-specific evidence required
+IL5,P05113,biologic_antibody,never_pool_with_small_molecules,asthma biologic axis
+IL5RA,Q01344,biologic_antibody,never_pool_with_small_molecules,asthma biologic axis
+IL4R,P24394,biologic_antibody,never_pool_with_small_molecules,IL4R alpha biologic axis
+TSLP,Q969D9,biologic_antibody,never_pool_with_small_molecules,asthma biologic axis
+TNF,P01375,biologic,never_pool_with_small_molecules,ligand biologic track; do not conflate with TNFRSF1A
+BRCA1,P38398,biomarker_stratifier,exclude_from_qsar_pool,retained only as genomic biomarker context
+APC,P25054,biomarker_stratifier,exclude_from_qsar_pool,retained only as genomic biomarker context

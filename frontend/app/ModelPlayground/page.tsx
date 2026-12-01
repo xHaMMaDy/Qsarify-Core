@@ -733,7 +733,7 @@ export default function ModelPlaygroundPage() {
                         { name: "Aspirin", smiles: "CC(=O)OC1=CC=CC=C1C(=O)O" },
                         { name: "Ibuprofen", smiles: "CC(C)CC1=CC=C(C=C1)C(C)C(=O)O" },
                         { name: "Caffeine", smiles: "CN1C=NC2=C1C(=O)N(C(=O)N2C)C" },
-                        { name: "Salicylic Acid", smiles: "C1=CC=C(C=C1)C(=O)O" },
+                        { name: "Salicylic Acid", smiles: "C1=CC=C(C(=C1)C(=O)O)O" },
                       ].map((ex) => (
                         <button
                           key={ex.name}

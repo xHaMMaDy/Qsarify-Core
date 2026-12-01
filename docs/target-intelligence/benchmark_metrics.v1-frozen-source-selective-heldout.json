@@ -1,0 +1,1157 @@
+{
+  "cases_evaluated": 20,
+  "metrics": {
+    "precision_at_1": 0.9,
+    "precision_at_5": 0.505,
+    "recall_at_10": 0.8208333333333333,
+    "mean_reciprocal_rank": 0.95,
+    "ndcg_at_10": 0.8059011392842106,
+    "normalization_f1": 0.467649303311068,
+    "selective_normalization_f1": 0.6786562049062049,
+    "selective_normalization_coverage": 0.43333333333333335,
+    "citation_correctness": 1.0
+  },
+  "per_case": [
+    {
+      "case_id": "TI-STARTER-001",
+      "ranking": {
+        "at_1": {
+          "k": 1,
+          "predicted_count": 1,
+          "gold_count": 4,
+          "hit_count": 1,
+          "precision_at_k": 1.0,
+          "recall_at_k": 0.25,
+          "reciprocal_rank": 1.0,
+          "ndcg_at_k": 1.0
+        },
+        "at_5": {
+          "k": 5,
+          "predicted_count": 5,
+          "gold_count": 4,
+          "hit_count": 2,
+          "precision_at_k": 0.4,
+          "recall_at_k": 0.5,
+          "reciprocal_rank": 1.0,
+          "ndcg_at_k": 0.5855700749881525
+        },
+        "at_10": {
+          "k": 10,
+          "predicted_count": 10,
+          "gold_count": 4,
+          "hit_count": 2,
+          "precision_at_k": 0.2,
+          "recall_at_k": 0.5,
+          "reciprocal_rank": 1.0,
+          "ndcg_at_k": 0.5855700749881525
+        }
+      },
+      "normalization": {
+        "valid_predicted_count": 10,
+        "gold_count": 4,
+        "true_positive_count": 2,
+        "precision": 0.2,
+        "recall": 0.5,
+        "f1": 0.28571428571428575
+      },
+      "selective_normalization": {
+        "valid_predicted_count": 5,
+        "gold_count": 4,
+        "true_positive_count": 2,
+        "precision": 0.4,
+        "recall": 0.5,
+        "f1": 0.4444444444444445
+      },
+      "selective_coverage": 0.5,
+      "citations": {
+        "citation_count": 3,
+        "correct_count": 3,
+        "correctness": 1.0
+      }
+    },
+    {
+      "case_id": "TI-STARTER-002",
+      "ranking": {
+        "at_1": {
+          "k": 1,
+          "predicted_count": 1,
+          "gold_count": 3,
+          "hit_count": 1,
+          "precision_at_k": 1.0,
+          "recall_at_k": 0.3333333333333333,
+          "reciprocal_rank": 1.0,
+          "ndcg_at_k": 1.0
+        },
+        "at_5": {
+          "k": 5,
+          "predicted_count": 5,
+          "gold_count": 3,
+          "hit_count": 2,
+          "precision_at_k": 0.4,
+          "recall_at_k": 0.6666666666666666,
+          "reciprocal_rank": 1.0,
+          "ndcg_at_k": 0.7039180890341347
+        },
+        "at_10": {
+          "k": 10,
+          "predicted_count": 10,
+          "gold_count": 3,
+          "hit_count": 2,
+          "precision_at_k": 0.2,
+          "recall_at_k": 0.6666666666666666,
+          "reciprocal_rank": 1.0,
+          "ndcg_at_k": 0.7039180890341347
+        }
+      },
+      "normalization": {
+        "valid_predicted_count": 10,
+        "gold_count": 3,
+        "true_positive_count": 2,
+        "precision": 0.2,
+        "recall": 0.6666666666666666,
+        "f1": 0.30769230769230765
+      },
+      "selective_normalization": {
+        "valid_predicted_count": 5,
+        "gold_count": 3,
+        "true_positive_count": 2,
+        "precision": 0.4,
+        "recall": 0.6666666666666666,
+        "f1": 0.5
+      },
+      "selective_coverage": 0.5,
+      "citations": {
+        "citation_count": 3,
+        "correct_count": 3,
+        "correctness": 1.0
+      }
+    },
+    {
+      "case_id": "TI-STARTER-003",
+      "ranking": {
+        "at_1": {
+          "k": 1,
+          "predicted_count": 1,
+          "gold_count": 6,
+          "hit_count": 1,
+          "precision_at_k": 1.0,
+          "recall_at_k": 0.16666666666666666,
+          "reciprocal_rank": 1.0,
+          "ndcg_at_k": 1.0
+        },
+        "at_5": {
+          "k": 5,
+          "predicted_count": 5,
+          "gold_count": 6,
+          "hit_count": 3,
+          "precision_at_k": 0.6,
+          "recall_at_k": 0.5,
+          "reciprocal_rank": 1.0,
+          "ndcg_at_k": 0.6992148198508501
+        },
+        "at_10": {
+          "k": 10,
+          "predicted_count": 10,
+          "gold_count": 6,
+          "hit_count": 5,
+          "precision_at_k": 0.5,
+          "recall_at_k": 0.8333333333333334,
+          "reciprocal_rank": 1.0,
+          "ndcg_at_k": 0.827096633202097
+        }
+      },
+      "normalization": {
+        "valid_predicted_count": 10,
+        "gold_count": 6,
+        "true_positive_count": 5,
+        "precision": 0.5,
+        "recall": 0.8333333333333334,
+        "f1": 0.625
+      },
+      "selective_normalization": {
+        "valid_predicted_count": 5,
+        "gold_count": 6,
+        "true_positive_count": 4,
+        "precision": 0.8,
+        "recall": 0.6666666666666666,
+        "f1": 0.7272727272727272
+      },
+      "selective_coverage": 0.5,
+      "citations": {
+        "citation_count": 3,
+        "correct_count": 3,
+        "correctness": 1.0
+      }
+    },
+    {
+      "case_id": "TI-STARTER-004",
+      "ranking": {
+        "at_1": {
+          "k": 1,
+          "predicted_count": 1,
+          "gold_count": 3,
+          "hit_count": 1,
+          "precision_at_k": 1.0,
+          "recall_at_k": 0.3333333333333333,
+          "reciprocal_rank": 1.0,
+          "ndcg_at_k": 1.0
+        },
+        "at_5": {
+          "k": 5,
+          "predicted_count": 5,
+          "gold_count": 3,
+          "hit_count": 3,
+          "precision_at_k": 0.6,
+          "recall_at_k": 1.0,
+          "reciprocal_rank": 1.0,
+          "ndcg_at_k": 1.0
+        },
+        "at_10": {
+          "k": 10,
+          "predicted_count": 10,
+          "gold_count": 3,
+          "hit_count": 3,
+          "precision_at_k": 0.3,
+          "recall_at_k": 1.0,
+          "reciprocal_rank": 1.0,
+          "ndcg_at_k": 1.0
+        }
+      },
+      "normalization": {
+        "valid_predicted_count": 10,
+        "gold_count": 3,
+        "true_positive_count": 3,
+        "precision": 0.3,
+        "recall": 1.0,
+        "f1": 0.4615384615384615
+      },
+      "selective_normalization": {
+        "valid_predicted_count": 3,
+        "gold_count": 3,
+        "true_positive_count": 3,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0
+      },
+      "selective_coverage": 0.3,
+      "citations": {
+        "citation_count": 3,
+        "correct_count": 3,
+        "correctness": 1.0
+      }
+    },
+    {
+      "case_id": "TI-STARTER-005",
+      "ranking": {
+        "at_1": {
+          "k": 1,
+          "predicted_count": 1,
+          "gold_count": 3,
+          "hit_count": 1,
+          "precision_at_k": 1.0,
+          "recall_at_k": 0.3333333333333333,
+          "reciprocal_rank": 1.0,
+          "ndcg_at_k": 1.0
+        },
+        "at_5": {
+          "k": 5,
+          "predicted_count": 5,
+          "gold_count": 3,
+          "hit_count": 3,
+          "precision_at_k": 0.6,
+          "recall_at_k": 1.0,
+          "reciprocal_rank": 1.0,
+          "ndcg_at_k": 1.0
+        },
+        "at_10": {
+          "k": 10,
+          "predicted_count": 10,
+          "gold_count": 3,
+          "hit_count": 3,
+          "precision_at_k": 0.3,
+          "recall_at_k": 1.0,
+          "reciprocal_rank": 1.0,
+          "ndcg_at_k": 1.0
+        }
+      },
+      "normalization": {
+        "valid_predicted_count": 10,
+        "gold_count": 3,
+        "true_positive_count": 3,
+        "precision": 0.3,
+        "recall": 1.0,
+        "f1": 0.4615384615384615
+      },
+      "selective_normalization": {
+        "valid_predicted_count": 7,
+        "gold_count": 3,
+        "true_positive_count": 3,
+        "precision": 0.42857142857142855,
+        "recall": 1.0,
+        "f1": 0.6
+      },
+      "selective_coverage": 0.7,
+      "citations": {
+        "citation_count": 2,
+        "correct_count": 2,
+        "correctness": 1.0
+      }
+    },
+    {
+      "case_id": "TI-STARTER-006",
+      "ranking": {
+        "at_1": {
+          "k": 1,
+          "predicted_count": 1,
+          "gold_count": 3,
+          "hit_count": 1,
+          "precision_at_k": 1.0,
+          "recall_at_k": 0.3333333333333333,
+          "reciprocal_rank": 1.0,
+          "ndcg_at_k": 1.0
+        },
+        "at_5": {
+          "k": 5,
+          "predicted_count": 5,
+          "gold_count": 3,
+          "hit_count": 3,
+          "precision_at_k": 0.6,
+          "recall_at_k": 1.0,
+          "reciprocal_rank": 1.0,
+          "ndcg_at_k": 1.0
+        },
+        "at_10": {
+          "k": 10,
+          "predicted_count": 10,
+          "gold_count": 3,
+          "hit_count": 3,
+          "precision_at_k": 0.3,
+          "recall_at_k": 1.0,
+          "reciprocal_rank": 1.0,
+          "ndcg_at_k": 1.0
+        }
+      },
+      "normalization": {
+        "valid_predicted_count": 10,
+        "gold_count": 3,
+        "true_positive_count": 3,
+        "precision": 0.3,
+        "recall": 1.0,
+        "f1": 0.4615384615384615
+      },
+      "selective_normalization": {
+        "valid_predicted_count": 7,
+        "gold_count": 3,
+        "true_positive_count": 3,
+        "precision": 0.42857142857142855,
+        "recall": 1.0,
+        "f1": 0.6
+      },
+      "selective_coverage": 0.7,
+      "citations": {
+        "citation_count": 2,
+        "correct_count": 2,
+        "correctness": 1.0
+      }
+    },
+    {
+      "case_id": "TI-STARTER-007",
+      "ranking": {
+        "at_1": {
+          "k": 1,
+          "predicted_count": 1,
+          "gold_count": 4,
+          "hit_count": 0,
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.5,
+          "ndcg_at_k": 0.0
+        },
+        "at_5": {
+          "k": 5,
+          "predicted_count": 5,
+          "gold_count": 4,
+          "hit_count": 2,
+          "precision_at_k": 0.4,
+          "recall_at_k": 0.5,
+          "reciprocal_rank": 0.5,
+          "ndcg_at_k": 0.44149241373678083
+        },
+        "at_10": {
+          "k": 10,
+          "predicted_count": 10,
+          "gold_count": 4,
+          "hit_count": 3,
+          "precision_at_k": 0.3,
+          "recall_at_k": 0.75,
+          "reciprocal_rank": 0.5,
+          "ndcg_at_k": 0.5716190970674814
+        }
+      },
+      "normalization": {
+        "valid_predicted_count": 10,
+        "gold_count": 4,
+        "true_positive_count": 3,
+        "precision": 0.3,
+        "recall": 0.75,
+        "f1": 0.4285714285714285
+      },
+      "selective_normalization": {
+        "valid_predicted_count": 8,
+        "gold_count": 4,
+        "true_positive_count": 3,
+        "precision": 0.375,
+        "recall": 0.75,
+        "f1": 0.5
+      },
+      "selective_coverage": 0.8,
+      "citations": {
+        "citation_count": 3,
+        "correct_count": 3,
+        "correctness": 1.0
+      }
+    },
+    {
+      "case_id": "TI-STARTER-008",
+      "ranking": {
+        "at_1": {
+          "k": 1,
+          "predicted_count": 1,
+          "gold_count": 3,
+          "hit_count": 1,
+          "precision_at_k": 1.0,
+          "recall_at_k": 0.3333333333333333,
+          "reciprocal_rank": 1.0,
+          "ndcg_at_k": 1.0
+        },
+        "at_5": {
+          "k": 5,
+          "predicted_count": 5,
+          "gold_count": 3,
+          "hit_count": 2,
+          "precision_at_k": 0.4,
+          "recall_at_k": 0.6666666666666666,
+          "reciprocal_rank": 1.0,
+          "ndcg_at_k": 0.7039180890341347
+        },
+        "at_10": {
+          "k": 10,
+          "predicted_count": 10,
+          "gold_count": 3,
+          "hit_count": 3,
+          "precision_at_k": 0.3,
+          "recall_at_k": 1.0,
+          "reciprocal_rank": 1.0,
+          "ndcg_at_k": 0.86034433104172
+        }
+      },
+      "normalization": {
+        "valid_predicted_count": 10,
+        "gold_count": 3,
+        "true_positive_count": 3,
+        "precision": 0.3,
+        "recall": 1.0,
+        "f1": 0.4615384615384615
+      },
+      "selective_normalization": {
+        "valid_predicted_count": 8,
+        "gold_count": 3,
+        "true_positive_count": 3,
+        "precision": 0.375,
+        "recall": 1.0,
+        "f1": 0.5454545454545454
+      },
+      "selective_coverage": 0.8,
+      "citations": {
+        "citation_count": 3,
+        "correct_count": 3,
+        "correctness": 1.0
+      }
+    },
+    {
+      "case_id": "TI-STARTER-009",
+      "ranking": {
+        "at_1": {
+          "k": 1,
+          "predicted_count": 1,
+          "gold_count": 8,
+          "hit_count": 1,
+          "precision_at_k": 1.0,
+          "recall_at_k": 0.125,
+          "reciprocal_rank": 1.0,
+          "ndcg_at_k": 1.0
+        },
+        "at_5": {
+          "k": 5,
+          "predicted_count": 5,
+          "gold_count": 8,
+          "hit_count": 5,
+          "precision_at_k": 1.0,
+          "recall_at_k": 0.625,
+          "reciprocal_rank": 1.0,
+          "ndcg_at_k": 1.0
+        },
+        "at_10": {
+          "k": 10,
+          "predicted_count": 10,
+          "gold_count": 8,
+          "hit_count": 8,
+          "precision_at_k": 0.8,
+          "recall_at_k": 1.0,
+          "reciprocal_rank": 1.0,
+          "ndcg_at_k": 1.0
+        }
+      },
+      "normalization": {
+        "valid_predicted_count": 10,
+        "gold_count": 8,
+        "true_positive_count": 8,
+        "precision": 0.8,
+        "recall": 1.0,
+        "f1": 0.888888888888889
+      },
+      "selective_normalization": {
+        "valid_predicted_count": 8,
+        "gold_count": 8,
+        "true_positive_count": 7,
+        "precision": 0.875,
+        "recall": 0.875,
+        "f1": 0.875
+      },
+      "selective_coverage": 0.8,
+      "citations": {
+        "citation_count": 3,
+        "correct_count": 3,
+        "correctness": 1.0
+      }
+    },
+    {
+      "case_id": "TI-STARTER-010",
+      "ranking": {
+        "at_1": {
+          "k": 1,
+          "predicted_count": 1,
+          "gold_count": 7,
+          "hit_count": 1,
+          "precision_at_k": 1.0,
+          "recall_at_k": 0.14285714285714285,
+          "reciprocal_rank": 1.0,
+          "ndcg_at_k": 1.0
+        },
+        "at_5": {
+          "k": 5,
+          "predicted_count": 5,
+          "gold_count": 7,
+          "hit_count": 5,
+          "precision_at_k": 1.0,
+          "recall_at_k": 0.7142857142857143,
+          "reciprocal_rank": 1.0,
+          "ndcg_at_k": 1.0
+        },
+        "at_10": {
+          "k": 10,
+          "predicted_count": 10,
+          "gold_count": 7,
+          "hit_count": 7,
+          "precision_at_k": 0.7,
+          "recall_at_k": 1.0,
+          "reciprocal_rank": 1.0,
+          "ndcg_at_k": 1.0
+        }
+      },
+      "normalization": {
+        "valid_predicted_count": 10,
+        "gold_count": 7,
+        "true_positive_count": 7,
+        "precision": 0.7,
+        "recall": 1.0,
+        "f1": 0.8235294117647058
+      },
+      "selective_normalization": {
+        "valid_predicted_count": 7,
+        "gold_count": 7,
+        "true_positive_count": 7,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0
+      },
+      "selective_coverage": 0.7,
+      "citations": {
+        "citation_count": 3,
+        "correct_count": 3,
+        "correctness": 1.0
+      }
+    },
+    {
+      "case_id": "TI-STARTER-011",
+      "ranking": {
+        "at_1": {
+          "k": 1,
+          "predicted_count": 1,
+          "gold_count": 4,
+          "hit_count": 1,
+          "precision_at_k": 1.0,
+          "recall_at_k": 0.25,
+          "reciprocal_rank": 1.0,
+          "ndcg_at_k": 1.0
+        },
+        "at_5": {
+          "k": 5,
+          "predicted_count": 5,
+          "gold_count": 4,
+          "hit_count": 3,
+          "precision_at_k": 0.6,
+          "recall_at_k": 0.75,
+          "reciprocal_rank": 1.0,
+          "ndcg_at_k": 0.8318724637288826
+        },
+        "at_10": {
+          "k": 10,
+          "predicted_count": 10,
+          "gold_count": 4,
+          "hit_count": 3,
+          "precision_at_k": 0.3,
+          "recall_at_k": 0.75,
+          "reciprocal_rank": 1.0,
+          "ndcg_at_k": 0.8318724637288826
+        }
+      },
+      "normalization": {
+        "valid_predicted_count": 10,
+        "gold_count": 4,
+        "true_positive_count": 3,
+        "precision": 0.3,
+        "recall": 0.75,
+        "f1": 0.4285714285714285
+      },
+      "selective_normalization": {
+        "valid_predicted_count": 1,
+        "gold_count": 4,
+        "true_positive_count": 1,
+        "precision": 1.0,
+        "recall": 0.25,
+        "f1": 0.4
+      },
+      "selective_coverage": 0.1,
+      "citations": {
+        "citation_count": 2,
+        "correct_count": 2,
+        "correctness": 1.0
+      }
+    },
+    {
+      "case_id": "TI-STARTER-012",
+      "ranking": {
+        "at_1": {
+          "k": 1,
+          "predicted_count": 1,
+          "gold_count": 3,
+          "hit_count": 0,
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.5,
+          "ndcg_at_k": 0.0
+        },
+        "at_5": {
+          "k": 5,
+          "predicted_count": 5,
+          "gold_count": 3,
+          "hit_count": 2,
+          "precision_at_k": 0.4,
+          "recall_at_k": 0.6666666666666666,
+          "reciprocal_rank": 0.5,
+          "ndcg_at_k": 0.5307212739772434
+        },
+        "at_10": {
+          "k": 10,
+          "predicted_count": 10,
+          "gold_count": 3,
+          "hit_count": 2,
+          "precision_at_k": 0.2,
+          "recall_at_k": 0.6666666666666666,
+          "reciprocal_rank": 0.5,
+          "ndcg_at_k": 0.5307212739772434
+        }
+      },
+      "normalization": {
+        "valid_predicted_count": 10,
+        "gold_count": 3,
+        "true_positive_count": 2,
+        "precision": 0.2,
+        "recall": 0.6666666666666666,
+        "f1": 0.30769230769230765
+      },
+      "selective_normalization": {
+        "valid_predicted_count": 1,
+        "gold_count": 3,
+        "true_positive_count": 0,
+        "precision": 0.0,
+        "recall": 0.0,
+        "f1": 0.0
+      },
+      "selective_coverage": 0.1,
+      "citations": {
+        "citation_count": 2,
+        "correct_count": 2,
+        "correctness": 1.0
+      }
+    },
+    {
+      "case_id": "TI-STARTER-013",
+      "ranking": {
+        "at_1": {
+          "k": 1,
+          "predicted_count": 1,
+          "gold_count": 4,
+          "hit_count": 1,
+          "precision_at_k": 1.0,
+          "recall_at_k": 0.25,
+          "reciprocal_rank": 1.0,
+          "ndcg_at_k": 1.0
+        },
+        "at_5": {
+          "k": 5,
+          "predicted_count": 5,
+          "gold_count": 4,
+          "hit_count": 2,
+          "precision_at_k": 0.4,
+          "recall_at_k": 0.5,
+          "reciprocal_rank": 1.0,
+          "ndcg_at_k": 0.6366824387328317
+        },
+        "at_10": {
+          "k": 10,
+          "predicted_count": 10,
+          "gold_count": 4,
+          "hit_count": 4,
+          "precision_at_k": 0.4,
+          "recall_at_k": 1.0,
+          "reciprocal_rank": 1.0,
+          "ndcg_at_k": 0.867043684838194
+        }
+      },
+      "normalization": {
+        "valid_predicted_count": 10,
+        "gold_count": 4,
+        "true_positive_count": 4,
+        "precision": 0.4,
+        "recall": 1.0,
+        "f1": 0.5714285714285715
+      },
+      "selective_normalization": {
+        "valid_predicted_count": 3,
+        "gold_count": 4,
+        "true_positive_count": 3,
+        "precision": 1.0,
+        "recall": 0.75,
+        "f1": 0.8571428571428571
+      },
+      "selective_coverage": 0.3,
+      "citations": {
+        "citation_count": 2,
+        "correct_count": 2,
+        "correctness": 1.0
+      }
+    },
+    {
+      "case_id": "TI-STARTER-014",
+      "ranking": {
+        "at_1": {
+          "k": 1,
+          "predicted_count": 1,
+          "gold_count": 4,
+          "hit_count": 1,
+          "precision_at_k": 1.0,
+          "recall_at_k": 0.25,
+          "reciprocal_rank": 1.0,
+          "ndcg_at_k": 1.0
+        },
+        "at_5": {
+          "k": 5,
+          "predicted_count": 5,
+          "gold_count": 4,
+          "hit_count": 2,
+          "precision_at_k": 0.4,
+          "recall_at_k": 0.5,
+          "reciprocal_rank": 1.0,
+          "ndcg_at_k": 0.6366824387328317
+        },
+        "at_10": {
+          "k": 10,
+          "predicted_count": 10,
+          "gold_count": 4,
+          "hit_count": 4,
+          "precision_at_k": 0.4,
+          "recall_at_k": 1.0,
+          "reciprocal_rank": 1.0,
+          "ndcg_at_k": 0.867043684838194
+        }
+      },
+      "normalization": {
+        "valid_predicted_count": 10,
+        "gold_count": 4,
+        "true_positive_count": 4,
+        "precision": 0.4,
+        "recall": 1.0,
+        "f1": 0.5714285714285715
+      },
+      "selective_normalization": {
+        "valid_predicted_count": 3,
+        "gold_count": 4,
+        "true_positive_count": 3,
+        "precision": 1.0,
+        "recall": 0.75,
+        "f1": 0.8571428571428571
+      },
+      "selective_coverage": 0.3,
+      "citations": {
+        "citation_count": 2,
+        "correct_count": 2,
+        "correctness": 1.0
+      }
+    },
+    {
+      "case_id": "TI-STARTER-015",
+      "ranking": {
+        "at_1": {
+          "k": 1,
+          "predicted_count": 1,
+          "gold_count": 3,
+          "hit_count": 1,
+          "precision_at_k": 1.0,
+          "recall_at_k": 0.3333333333333333,
+          "reciprocal_rank": 1.0,
+          "ndcg_at_k": 1.0
+        },
+        "at_5": {
+          "k": 5,
+          "predicted_count": 5,
+          "gold_count": 3,
+          "hit_count": 3,
+          "precision_at_k": 0.6,
+          "recall_at_k": 1.0,
+          "reciprocal_rank": 1.0,
+          "ndcg_at_k": 1.0
+        },
+        "at_10": {
+          "k": 10,
+          "predicted_count": 10,
+          "gold_count": 3,
+          "hit_count": 3,
+          "precision_at_k": 0.3,
+          "recall_at_k": 1.0,
+          "reciprocal_rank": 1.0,
+          "ndcg_at_k": 1.0
+        }
+      },
+      "normalization": {
+        "valid_predicted_count": 10,
+        "gold_count": 3,
+        "true_positive_count": 3,
+        "precision": 0.3,
+        "recall": 1.0,
+        "f1": 0.4615384615384615
+      },
+      "selective_normalization": {
+        "valid_predicted_count": 3,
+        "gold_count": 3,
+        "true_positive_count": 3,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0
+      },
+      "selective_coverage": 0.3,
+      "citations": {
+        "citation_count": 3,
+        "correct_count": 3,
+        "correctness": 1.0
+      }
+    },
+    {
+      "case_id": "TI-STARTER-016",
+      "ranking": {
+        "at_1": {
+          "k": 1,
+          "predicted_count": 1,
+          "gold_count": 3,
+          "hit_count": 1,
+          "precision_at_k": 1.0,
+          "recall_at_k": 0.3333333333333333,
+          "reciprocal_rank": 1.0,
+          "ndcg_at_k": 1.0
+        },
+        "at_5": {
+          "k": 5,
+          "predicted_count": 5,
+          "gold_count": 3,
+          "hit_count": 3,
+          "precision_at_k": 0.6,
+          "recall_at_k": 1.0,
+          "reciprocal_rank": 1.0,
+          "ndcg_at_k": 1.0
+        },
+        "at_10": {
+          "k": 10,
+          "predicted_count": 10,
+          "gold_count": 3,
+          "hit_count": 3,
+          "precision_at_k": 0.3,
+          "recall_at_k": 1.0,
+          "reciprocal_rank": 1.0,
+          "ndcg_at_k": 1.0
+        }
+      },
+      "normalization": {
+        "valid_predicted_count": 10,
+        "gold_count": 3,
+        "true_positive_count": 3,
+        "precision": 0.3,
+        "recall": 1.0,
+        "f1": 0.4615384615384615
+      },
+      "selective_normalization": {
+        "valid_predicted_count": 3,
+        "gold_count": 3,
+        "true_positive_count": 3,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0
+      },
+      "selective_coverage": 0.3,
+      "citations": {
+        "citation_count": 3,
+        "correct_count": 3,
+        "correctness": 1.0
+      }
+    },
+    {
+      "case_id": "TI-STARTER-017",
+      "ranking": {
+        "at_1": {
+          "k": 1,
+          "predicted_count": 1,
+          "gold_count": 2,
+          "hit_count": 1,
+          "precision_at_k": 1.0,
+          "recall_at_k": 0.5,
+          "reciprocal_rank": 1.0,
+          "ndcg_at_k": 1.0
+        },
+        "at_5": {
+          "k": 5,
+          "predicted_count": 5,
+          "gold_count": 2,
+          "hit_count": 1,
+          "precision_at_k": 0.2,
+          "recall_at_k": 0.5,
+          "reciprocal_rank": 1.0,
+          "ndcg_at_k": 0.6131471927654584
+        },
+        "at_10": {
+          "k": 10,
+          "predicted_count": 10,
+          "gold_count": 2,
+          "hit_count": 1,
+          "precision_at_k": 0.1,
+          "recall_at_k": 0.5,
+          "reciprocal_rank": 1.0,
+          "ndcg_at_k": 0.6131471927654584
+        }
+      },
+      "normalization": {
+        "valid_predicted_count": 10,
+        "gold_count": 2,
+        "true_positive_count": 1,
+        "precision": 0.1,
+        "recall": 0.5,
+        "f1": 0.16666666666666669
+      },
+      "selective_normalization": {
+        "valid_predicted_count": 1,
+        "gold_count": 2,
+        "true_positive_count": 1,
+        "precision": 1.0,
+        "recall": 0.5,
+        "f1": 0.6666666666666666
+      },
+      "selective_coverage": 0.1,
+      "citations": {
+        "citation_count": 1,
+        "correct_count": 1,
+        "correctness": 1.0
+      }
+    },
+    {
+      "case_id": "TI-STARTER-018",
+      "ranking": {
+        "at_1": {
+          "k": 1,
+          "predicted_count": 1,
+          "gold_count": 2,
+          "hit_count": 1,
+          "precision_at_k": 1.0,
+          "recall_at_k": 0.5,
+          "reciprocal_rank": 1.0,
+          "ndcg_at_k": 1.0
+        },
+        "at_5": {
+          "k": 5,
+          "predicted_count": 2,
+          "gold_count": 2,
+          "hit_count": 1,
+          "precision_at_k": 0.5,
+          "recall_at_k": 0.5,
+          "reciprocal_rank": 1.0,
+          "ndcg_at_k": 0.6131471927654584
+        },
+        "at_10": {
+          "k": 10,
+          "predicted_count": 2,
+          "gold_count": 2,
+          "hit_count": 1,
+          "precision_at_k": 0.5,
+          "recall_at_k": 0.5,
+          "reciprocal_rank": 1.0,
+          "ndcg_at_k": 0.6131471927654584
+        }
+      },
+      "normalization": {
+        "valid_predicted_count": 2,
+        "gold_count": 2,
+        "true_positive_count": 1,
+        "precision": 0.5,
+        "recall": 0.5,
+        "f1": 0.5
+      },
+      "selective_normalization": {
+        "valid_predicted_count": 1,
+        "gold_count": 2,
+        "true_positive_count": 1,
+        "precision": 1.0,
+        "recall": 0.5,
+        "f1": 0.6666666666666666
+      },
+      "selective_coverage": 0.5,
+      "citations": {
+        "citation_count": 1,
+        "correct_count": 1,
+        "correctness": 1.0
+      }
+    },
+    {
+      "case_id": "TI-STARTER-019",
+      "ranking": {
+        "at_1": {
+          "k": 1,
+          "predicted_count": 1,
+          "gold_count": 4,
+          "hit_count": 1,
+          "precision_at_k": 1.0,
+          "recall_at_k": 0.25,
+          "reciprocal_rank": 1.0,
+          "ndcg_at_k": 1.0
+        },
+        "at_5": {
+          "k": 5,
+          "predicted_count": 5,
+          "gold_count": 4,
+          "hit_count": 1,
+          "precision_at_k": 0.2,
+          "recall_at_k": 0.25,
+          "reciprocal_rank": 1.0,
+          "ndcg_at_k": 0.3903800499921017
+        },
+        "at_10": {
+          "k": 10,
+          "predicted_count": 10,
+          "gold_count": 4,
+          "hit_count": 3,
+          "precision_at_k": 0.3,
+          "recall_at_k": 0.75,
+          "reciprocal_rank": 1.0,
+          "ndcg_at_k": 0.6333518746717375
+        }
+      },
+      "normalization": {
+        "valid_predicted_count": 10,
+        "gold_count": 4,
+        "true_positive_count": 3,
+        "precision": 0.3,
+        "recall": 0.75,
+        "f1": 0.4285714285714285
+      },
+      "selective_normalization": {
+        "valid_predicted_count": 2,
+        "gold_count": 4,
+        "true_positive_count": 2,
+        "precision": 1.0,
+        "recall": 0.5,
+        "f1": 0.6666666666666666
+      },
+      "selective_coverage": 0.2,
+      "citations": {
+        "citation_count": 4,
+        "correct_count": 4,
+        "correctness": 1.0
+      }
+    },
+    {
+      "case_id": "TI-STARTER-020",
+      "ranking": {
+        "at_1": {
+          "k": 1,
+          "predicted_count": 1,
+          "gold_count": 2,
+          "hit_count": 1,
+          "precision_at_k": 1.0,
+          "recall_at_k": 0.5,
+          "reciprocal_rank": 1.0,
+          "ndcg_at_k": 1.0
+        },
+        "at_5": {
+          "k": 5,
+          "predicted_count": 5,
+          "gold_count": 2,
+          "hit_count": 1,
+          "precision_at_k": 0.2,
+          "recall_at_k": 0.5,
+          "reciprocal_rank": 1.0,
+          "ndcg_at_k": 0.6131471927654584
+        },
+        "at_10": {
+          "k": 10,
+          "predicted_count": 6,
+          "gold_count": 2,
+          "hit_count": 1,
+          "precision_at_k": 0.16666666666666666,
+          "recall_at_k": 0.5,
+          "reciprocal_rank": 1.0,
+          "ndcg_at_k": 0.6131471927654584
+        }
+      },
+      "normalization": {
+        "valid_predicted_count": 6,
+        "gold_count": 2,
+        "true_positive_count": 1,
+        "precision": 0.16666666666666666,
+        "recall": 0.5,
+        "f1": 0.25
+      },
+      "selective_normalization": {
+        "valid_predicted_count": 1,
+        "gold_count": 2,
+        "true_positive_count": 1,
+        "precision": 1.0,
+        "recall": 0.5,
+        "f1": 0.6666666666666666
+      },
+      "selective_coverage": 0.16666666666666666,
+      "citations": {
+        "citation_count": 1,
+        "correct_count": 1,
+        "correctness": 1.0
+      }
+    }
+  ],
+  "disclaimer": "Metrics describe only the supplied source-backed benchmark cases and saved report outputs; they are not a scientific claim until reviewed."
+}

@@ -1,0 +1,1141 @@
+{
+  "cases": 20,
+  "rows": 188,
+  "held_out_role_f1": 0.7975460122699386,
+  "held_out_role_roc_auc": 0.875274027922003,
+  "positive_roles": [
+    "biologic_or_antibody_only",
+    "direct_target",
+    "disease_associated_protein"
+  ],
+  "ranking": [
+    {
+      "case_id": "TI-STARTER-001",
+      "uniprot": "P56817",
+      "probability": 0.98697,
+      "reviewed_role": "direct_target"
+    },
+    {
+      "case_id": "TI-STARTER-001",
+      "uniprot": "Q96SW2",
+      "probability": 0.73921,
+      "reviewed_role": "indirect_or_ambiguous"
+    },
+    {
+      "case_id": "TI-STARTER-001",
+      "uniprot": "P05067",
+      "probability": 0.89252,
+      "reviewed_role": "disease_associated_protein"
+    },
+    {
+      "case_id": "TI-STARTER-001",
+      "uniprot": "Q13627",
+      "probability": 0.86624,
+      "reviewed_role": "direct_target"
+    },
+    {
+      "case_id": "TI-STARTER-001",
+      "uniprot": "Q9Y5Z0",
+      "probability": 0.69627,
+      "reviewed_role": "indirect_or_ambiguous"
+    },
+    {
+      "case_id": "TI-STARTER-001",
+      "uniprot": "P10636",
+      "probability": 0.14829,
+      "reviewed_role": "disease_associated_protein"
+    },
+    {
+      "case_id": "TI-STARTER-001",
+      "uniprot": "P37840",
+      "probability": 0.11955,
+      "reviewed_role": "indirect_or_ambiguous"
+    },
+    {
+      "case_id": "TI-STARTER-001",
+      "uniprot": "Q9NRX6",
+      "probability": 0.33277,
+      "reviewed_role": "indirect_or_ambiguous"
+    },
+    {
+      "case_id": "TI-STARTER-001",
+      "uniprot": "Q12830",
+      "probability": 0.07308,
+      "reviewed_role": "indirect_or_ambiguous"
+    },
+    {
+      "case_id": "TI-STARTER-001",
+      "uniprot": "Q08495",
+      "probability": 0.11156,
+      "reviewed_role": "indirect_or_ambiguous"
+    },
+    {
+      "case_id": "TI-STARTER-002",
+      "uniprot": "P56817",
+      "probability": 0.98697,
+      "reviewed_role": "direct_target"
+    },
+    {
+      "case_id": "TI-STARTER-002",
+      "uniprot": "Q96SW2",
+      "probability": 0.73921,
+      "reviewed_role": "indirect_or_ambiguous"
+    },
+    {
+      "case_id": "TI-STARTER-002",
+      "uniprot": "P05067",
+      "probability": 0.89252,
+      "reviewed_role": "disease_associated_protein"
+    },
+    {
+      "case_id": "TI-STARTER-002",
+      "uniprot": "Q13627",
+      "probability": 0.86624,
+      "reviewed_role": "direct_target"
+    },
+    {
+      "case_id": "TI-STARTER-002",
+      "uniprot": "Q9Y5Z0",
+      "probability": 0.69627,
+      "reviewed_role": "indirect_or_ambiguous"
+    },
+    {
+      "case_id": "TI-STARTER-002",
+      "uniprot": "P10636",
+      "probability": 0.14829,
+      "reviewed_role": "disease_associated_protein"
+    },
+    {
+      "case_id": "TI-STARTER-002",
+      "uniprot": "P37840",
+      "probability": 0.11955,
+      "reviewed_role": "indirect_or_ambiguous"
+    },
+    {
+      "case_id": "TI-STARTER-002",
+      "uniprot": "Q9NRX6",
+      "probability": 0.33277,
+      "reviewed_role": "indirect_or_ambiguous"
+    },
+    {
+      "case_id": "TI-STARTER-002",
+      "uniprot": "Q12830",
+      "probability": 0.07308,
+      "reviewed_role": "indirect_or_ambiguous"
+    },
+    {
+      "case_id": "TI-STARTER-002",
+      "uniprot": "Q08495",
+      "probability": 0.11156,
+      "reviewed_role": "indirect_or_ambiguous"
+    },
+    {
+      "case_id": "TI-STARTER-003",
+      "uniprot": "P37840",
+      "probability": 0.89645,
+      "reviewed_role": "disease_associated_protein"
+    },
+    {
+      "case_id": "TI-STARTER-003",
+      "uniprot": "Q5S007",
+      "probability": 0.87043,
+      "reviewed_role": "direct_target"
+    },
+    {
+      "case_id": "TI-STARTER-003",
+      "uniprot": "P05067",
+      "probability": 0.927,
+      "reviewed_role": "indirect_or_ambiguous"
+    },
+    {
+      "case_id": "TI-STARTER-003",
+      "uniprot": "P04062",
+      "probability": 0.68713,
+      "reviewed_role": "disease_associated_protein"
+    },
+    {
+      "case_id": "TI-STARTER-003",
+      "uniprot": "P28074",
+      "probability": 0.3899,
+      "reviewed_role": "indirect_or_ambiguous"
+    },
+    {
+      "case_id": "TI-STARTER-003",
+      "uniprot": "Q9BXM7",
+      "probability": 0.52725,
+      "reviewed_role": "disease_associated_protein"
+    },
+    {
+      "case_id": "TI-STARTER-003",
+      "uniprot": "P21554",
+      "probability": 0.14962,
+      "reviewed_role": "indirect_or_ambiguous"
+    },
+    {
+      "case_id": "TI-STARTER-003",
+      "uniprot": "Q96QK1",
+      "probability": 0.33266,
+      "reviewed_role": "disease_associated_protein"
+    },
+    {
+      "case_id": "TI-STARTER-003",
+      "uniprot": "Q14203",
+      "probability": 0.27217,
+      "reviewed_role": "indirect_or_ambiguous"
+    },
+    {
+      "case_id": "TI-STARTER-003",
+      "uniprot": "Q9NQ11",
+      "probability": 0.22393,
+      "reviewed_role": "disease_associated_protein"
+    },
+    {
+      "case_id": "TI-STARTER-004",
+      "uniprot": "Q5S007",
+      "probability": 0.93251,
+      "reviewed_role": "direct_target"
+    },
+    {
+      "case_id": "TI-STARTER-004",
+      "uniprot": "P37840",
+      "probability": 0.80137,
+      "reviewed_role": "disease_associated_protein"
+    },
+    {
+      "case_id": "TI-STARTER-004",
+      "uniprot": "P04062",
+      "probability": 0.684,
+      "reviewed_role": "disease_associated_protein"
+    },
+    {
+      "case_id": "TI-STARTER-004",
+      "uniprot": "P21554",
+      "probability": 0.21372,
+      "reviewed_role": "indirect_or_ambiguous"
+    },
+    {
+      "case_id": "TI-STARTER-004",
+      "uniprot": "Q99497",
+      "probability": 0.16436,
+      "reviewed_role": "disease_associated_protein"
+    },
+    {
+      "case_id": "TI-STARTER-004",
+      "uniprot": "P07602",
+      "probability": 0.10711,
+      "reviewed_role": "indirect_or_ambiguous"
+    },
+    {
+      "case_id": "TI-STARTER-004",
+      "uniprot": "Q9Y6H5",
+      "probability": 0.08688,
+      "reviewed_role": "indirect_or_ambiguous"
+    },
+    {
+      "case_id": "TI-STARTER-004",
+      "uniprot": "O60260",
+      "probability": 0.0696,
+      "reviewed_role": "disease_associated_protein"
+    },
+    {
+      "case_id": "TI-STARTER-004",
+      "uniprot": "Q9NP95",
+      "probability": 0.05649,
+      "reviewed_role": "indirect_or_ambiguous"
+    },
+    {
+      "case_id": "TI-STARTER-004",
+      "uniprot": "Q13637",
+      "probability": 0.04572,
+      "reviewed_role": "indirect_or_ambiguous"
+    },
+    {
+      "case_id": "TI-STARTER-005",
+      "uniprot": "P42336",
+      "probability": 0.91071,
+      "reviewed_role": "direct_target"
+    },
+    {
+      "case_id": "TI-STARTER-005",
+      "uniprot": "P03372",
+      "probability": 0.85981,
+      "reviewed_role": "direct_target"
+    },
+    {
+      "case_id": "TI-STARTER-005",
+      "uniprot": "P04626",
+      "probability": 0.78669,
+      "reviewed_role": "direct_target"
+    },
+    {
+      "case_id": "TI-STARTER-005",
+      "uniprot": "P31749",
+      "probability": 0.7508,
+      "reviewed_role": "direct_target"
+    },
+    {
+      "case_id": "TI-STARTER-005",
+      "uniprot": "P38398",
+      "probability": 0.64433,
+      "reviewed_role": "biomarker_or_stratifier"
+    },
+    {
+      "case_id": "TI-STARTER-005",
+      "uniprot": "Q13555",
+      "probability": 0.29619,
+      "reviewed_role": "indirect_or_ambiguous"
+    },
+    {
+      "case_id": "TI-STARTER-005",
+      "uniprot": "P60484",
+      "probability": 0.55806,
+      "reviewed_role": "biomarker_or_stratifier"
+    },
+    {
+      "case_id": "TI-STARTER-005",
+      "uniprot": "Q86YC2",
+      "probability": 0.50589,
+      "reviewed_role": "biomarker_or_stratifier"
+    },
+    {
+      "case_id": "TI-STARTER-005",
+      "uniprot": "O43593",
+      "probability": 0.45546,
+      "reviewed_role": "indirect_or_ambiguous"
+    },
+    {
+      "case_id": "TI-STARTER-005",
+      "uniprot": "Q8N0V5",
+      "probability": 0.12512,
+      "reviewed_role": "indirect_or_ambiguous"
+    },
+    {
+      "case_id": "TI-STARTER-006",
+      "uniprot": "P42336",
+      "probability": 0.91071,
+      "reviewed_role": "direct_target"
+    },
+    {
+      "case_id": "TI-STARTER-006",
+      "uniprot": "P03372",
+      "probability": 0.85981,
+      "reviewed_role": "direct_target"
+    },
+    {
+      "case_id": "TI-STARTER-006",
+      "uniprot": "P04626",
+      "probability": 0.78669,
+      "reviewed_role": "direct_target"
+    },
+    {
+      "case_id": "TI-STARTER-006",
+      "uniprot": "P31749",
+      "probability": 0.7508,
+      "reviewed_role": "direct_target"
+    },
+    {
+      "case_id": "TI-STARTER-006",
+      "uniprot": "P38398",
+      "probability": 0.64433,
+      "reviewed_role": "biomarker_or_stratifier"
+    },
+    {
+      "case_id": "TI-STARTER-006",
+      "uniprot": "Q13555",
+      "probability": 0.29619,
+      "reviewed_role": "indirect_or_ambiguous"
+    },
+    {
+      "case_id": "TI-STARTER-006",
+      "uniprot": "P60484",
+      "probability": 0.55806,
+      "reviewed_role": "biomarker_or_stratifier"
+    },
+    {
+      "case_id": "TI-STARTER-006",
+      "uniprot": "Q86YC2",
+      "probability": 0.50589,
+      "reviewed_role": "biomarker_or_stratifier"
+    },
+    {
+      "case_id": "TI-STARTER-006",
+      "uniprot": "O43593",
+      "probability": 0.45546,
+      "reviewed_role": "indirect_or_ambiguous"
+    },
+    {
+      "case_id": "TI-STARTER-006",
+      "uniprot": "Q8N0V5",
+      "probability": 0.12512,
+      "reviewed_role": "indirect_or_ambiguous"
+    },
+    {
+      "case_id": "TI-STARTER-007",
+      "uniprot": "P05231",
+      "probability": 0.9725,
+      "reviewed_role": "biologic_or_antibody_only"
+    },
+    {
+      "case_id": "TI-STARTER-007",
+      "uniprot": "P01375",
+      "probability": 0.95445,
+      "reviewed_role": "biologic_or_antibody_only"
+    },
+    {
+      "case_id": "TI-STARTER-007",
+      "uniprot": "P29597",
+      "probability": 0.77317,
+      "reviewed_role": "direct_target"
+    },
+    {
+      "case_id": "TI-STARTER-007",
+      "uniprot": "P40763",
+      "probability": 0.7348,
+      "reviewed_role": "pathway_member"
+    },
+    {
+      "case_id": "TI-STARTER-007",
+      "uniprot": "P05362",
+      "probability": 0.87823,
+      "reviewed_role": "indirect_or_ambiguous"
+    },
+    {
+      "case_id": "TI-STARTER-007",
+      "uniprot": "P40189",
+      "probability": 0.61649,
+      "reviewed_role": "biologic_or_antibody_only"
+    },
+    {
+      "case_id": "TI-STARTER-007",
+      "uniprot": "P08887",
+      "probability": 0.87919,
+      "reviewed_role": "biologic_or_antibody_only"
+    },
+    {
+      "case_id": "TI-STARTER-007",
+      "uniprot": "O43593",
+      "probability": 0.85513,
+      "reviewed_role": "indirect_or_ambiguous"
+    },
+    {
+      "case_id": "TI-STARTER-007",
+      "uniprot": "P54760",
+      "probability": 0.10345,
+      "reviewed_role": "indirect_or_ambiguous"
+    },
+    {
+      "case_id": "TI-STARTER-007",
+      "uniprot": "Q96P20",
+      "probability": 0.08576,
+      "reviewed_role": "indirect_or_ambiguous"
+    },
+    {
+      "case_id": "TI-STARTER-008",
+      "uniprot": "P01375",
+      "probability": 0.98704,
+      "reviewed_role": "biologic_or_antibody_only"
+    },
+    {
+      "case_id": "TI-STARTER-008",
+      "uniprot": "P05231",
+      "probability": 0.96691,
+      "reviewed_role": "biologic_or_antibody_only"
+    },
+    {
+      "case_id": "TI-STARTER-008",
+      "uniprot": "P29597",
+      "probability": 0.77324,
+      "reviewed_role": "direct_target"
+    },
+    {
+      "case_id": "TI-STARTER-008",
+      "uniprot": "P40763",
+      "probability": 0.73387,
+      "reviewed_role": "pathway_member"
+    },
+    {
+      "case_id": "TI-STARTER-008",
+      "uniprot": "P05362",
+      "probability": 0.87869,
+      "reviewed_role": "indirect_or_ambiguous"
+    },
+    {
+      "case_id": "TI-STARTER-008",
+      "uniprot": "P40189",
+      "probability": 0.61545,
+      "reviewed_role": "biologic_or_antibody_only"
+    },
+    {
+      "case_id": "TI-STARTER-008",
+      "uniprot": "P08887",
+      "probability": 0.88114,
+      "reviewed_role": "biologic_or_antibody_only"
+    },
+    {
+      "case_id": "TI-STARTER-008",
+      "uniprot": "O43593",
+      "probability": 0.85679,
+      "reviewed_role": "indirect_or_ambiguous"
+    },
+    {
+      "case_id": "TI-STARTER-008",
+      "uniprot": "P01911",
+      "probability": 0.09206,
+      "reviewed_role": "biomarker_or_stratifier"
+    },
+    {
+      "case_id": "TI-STARTER-008",
+      "uniprot": "P01374",
+      "probability": 0.06008,
+      "reviewed_role": "indirect_or_ambiguous"
+    },
+    {
+      "case_id": "TI-STARTER-009",
+      "uniprot": "Q9UM73",
+      "probability": 0.97736,
+      "reviewed_role": "direct_target"
+    },
+    {
+      "case_id": "TI-STARTER-009",
+      "uniprot": "P08922",
+      "probability": 0.97002,
+      "reviewed_role": "direct_target"
+    },
+    {
+      "case_id": "TI-STARTER-009",
+      "uniprot": "P07949",
+      "probability": 0.96039,
+      "reviewed_role": "direct_target"
+    },
+    {
+      "case_id": "TI-STARTER-009",
+      "uniprot": "P15056",
+      "probability": 0.94784,
+      "reviewed_role": "direct_target"
+    },
+    {
+      "case_id": "TI-STARTER-009",
+      "uniprot": "P08581",
+      "probability": 0.9316,
+      "reviewed_role": "direct_target"
+    },
+    {
+      "case_id": "TI-STARTER-009",
+      "uniprot": "P01116",
+      "probability": 0.82109,
+      "reviewed_role": "direct_target"
+    },
+    {
+      "case_id": "TI-STARTER-009",
+      "uniprot": "P00533",
+      "probability": 0.77474,
+      "reviewed_role": "direct_target"
+    },
+    {
+      "case_id": "TI-STARTER-009",
+      "uniprot": "P04626",
+      "probability": 0.24634,
+      "reviewed_role": "direct_target"
+    },
+    {
+      "case_id": "TI-STARTER-009",
+      "uniprot": "P42336",
+      "probability": 0.5966,
+      "reviewed_role": "disease_associated_protein"
+    },
+    {
+      "case_id": "TI-STARTER-009",
+      "uniprot": "Q9NWH9",
+      "probability": 0.16272,
+      "reviewed_role": "indirect_or_ambiguous"
+    },
+    {
+      "case_id": "TI-STARTER-010",
+      "uniprot": "P08922",
+      "probability": 0.98146,
+      "reviewed_role": "direct_target"
+    },
+    {
+      "case_id": "TI-STARTER-010",
+      "uniprot": "Q9UM73",
+      "probability": 0.97692,
+      "reviewed_role": "direct_target"
+    },
+    {
+      "case_id": "TI-STARTER-010",
+      "uniprot": "P00533",
+      "probability": 0.97129,
+      "reviewed_role": "direct_target"
+    },
+    {
+      "case_id": "TI-STARTER-010",
+      "uniprot": "P15056",
+      "probability": 0.96434,
+      "reviewed_role": "direct_target"
+    },
+    {
+      "case_id": "TI-STARTER-010",
+      "uniprot": "P08581",
+      "probability": 0.95579,
+      "reviewed_role": "direct_target"
+    },
+    {
+      "case_id": "TI-STARTER-010",
+      "uniprot": "P07949",
+      "probability": 0.9453,
+      "reviewed_role": "direct_target"
+    },
+    {
+      "case_id": "TI-STARTER-010",
+      "uniprot": "P01116",
+      "probability": 0.9325,
+      "reviewed_role": "direct_target"
+    },
+    {
+      "case_id": "TI-STARTER-010",
+      "uniprot": "Q9NWH9",
+      "probability": 0.31051,
+      "reviewed_role": "indirect_or_ambiguous"
+    },
+    {
+      "case_id": "TI-STARTER-010",
+      "uniprot": "O15178",
+      "probability": 0.20043,
+      "reviewed_role": "indirect_or_ambiguous"
+    },
+    {
+      "case_id": "TI-STARTER-010",
+      "uniprot": "P0DO92",
+      "probability": 0.16672,
+      "reviewed_role": "indirect_or_ambiguous"
+    },
+    {
+      "case_id": "TI-STARTER-011",
+      "uniprot": "P31639",
+      "probability": 0.92681,
+      "reviewed_role": "direct_target"
+    },
+    {
+      "case_id": "TI-STARTER-011",
+      "uniprot": "O15357",
+      "probability": 0.29719,
+      "reviewed_role": "indirect_or_ambiguous"
+    },
+    {
+      "case_id": "TI-STARTER-011",
+      "uniprot": "P10997",
+      "probability": 0.21406,
+      "reviewed_role": "disease_associated_protein"
+    },
+    {
+      "case_id": "TI-STARTER-011",
+      "uniprot": "O76024",
+      "probability": 0.16751,
+      "reviewed_role": "indirect_or_ambiguous"
+    },
+    {
+      "case_id": "TI-STARTER-011",
+      "uniprot": "P55042",
+      "probability": 0.13928,
+      "reviewed_role": "indirect_or_ambiguous"
+    },
+    {
+      "case_id": "TI-STARTER-011",
+      "uniprot": "Q9UN79",
+      "probability": 0.11608,
+      "reviewed_role": "indirect_or_ambiguous"
+    },
+    {
+      "case_id": "TI-STARTER-011",
+      "uniprot": "Q86SG2",
+      "probability": 0.09632,
+      "reviewed_role": "indirect_or_ambiguous"
+    },
+    {
+      "case_id": "TI-STARTER-011",
+      "uniprot": "Q15121",
+      "probability": 0.07961,
+      "reviewed_role": "indirect_or_ambiguous"
+    },
+    {
+      "case_id": "TI-STARTER-011",
+      "uniprot": "Q8IXH6",
+      "probability": 0.0656,
+      "reviewed_role": "indirect_or_ambiguous"
+    },
+    {
+      "case_id": "TI-STARTER-011",
+      "uniprot": "Q8N4W9",
+      "probability": 0.0539,
+      "reviewed_role": "indirect_or_ambiguous"
+    },
+    {
+      "case_id": "TI-STARTER-012",
+      "uniprot": "P31639",
+      "probability": 0.92681,
+      "reviewed_role": "direct_target"
+    },
+    {
+      "case_id": "TI-STARTER-012",
+      "uniprot": "O15357",
+      "probability": 0.29719,
+      "reviewed_role": "indirect_or_ambiguous"
+    },
+    {
+      "case_id": "TI-STARTER-012",
+      "uniprot": "P10997",
+      "probability": 0.21406,
+      "reviewed_role": "disease_associated_protein"
+    },
+    {
+      "case_id": "TI-STARTER-012",
+      "uniprot": "O76024",
+      "probability": 0.16751,
+      "reviewed_role": "indirect_or_ambiguous"
+    },
+    {
+      "case_id": "TI-STARTER-012",
+      "uniprot": "P55042",
+      "probability": 0.13928,
+      "reviewed_role": "indirect_or_ambiguous"
+    },
+    {
+      "case_id": "TI-STARTER-012",
+      "uniprot": "Q15121",
+      "probability": 0.11608,
+      "reviewed_role": "indirect_or_ambiguous"
+    },
+    {
+      "case_id": "TI-STARTER-012",
+      "uniprot": "Q86SG2",
+      "probability": 0.09632,
+      "reviewed_role": "indirect_or_ambiguous"
+    },
+    {
+      "case_id": "TI-STARTER-012",
+      "uniprot": "Q9UN79",
+      "probability": 0.07961,
+      "reviewed_role": "indirect_or_ambiguous"
+    },
+    {
+      "case_id": "TI-STARTER-012",
+      "uniprot": "Q8IXH6",
+      "probability": 0.0656,
+      "reviewed_role": "indirect_or_ambiguous"
+    },
+    {
+      "case_id": "TI-STARTER-012",
+      "uniprot": "Q8N4W9",
+      "probability": 0.0539,
+      "reviewed_role": "indirect_or_ambiguous"
+    },
+    {
+      "case_id": "TI-STARTER-013",
+      "uniprot": "P21453",
+      "probability": 0.93255,
+      "reviewed_role": "direct_target"
+    },
+    {
+      "case_id": "TI-STARTER-013",
+      "uniprot": "P13612",
+      "probability": 0.9083,
+      "reviewed_role": "biologic_or_antibody_only"
+    },
+    {
+      "case_id": "TI-STARTER-013",
+      "uniprot": "Q9UHD2",
+      "probability": 0.31945,
+      "reviewed_role": "indirect_or_ambiguous"
+    },
+    {
+      "case_id": "TI-STARTER-013",
+      "uniprot": "Q99572",
+      "probability": 0.268,
+      "reviewed_role": "indirect_or_ambiguous"
+    },
+    {
+      "case_id": "TI-STARTER-013",
+      "uniprot": "O95180",
+      "probability": 0.22213,
+      "reviewed_role": "indirect_or_ambiguous"
+    },
+    {
+      "case_id": "TI-STARTER-013",
+      "uniprot": "Q14703",
+      "probability": 0.27621,
+      "reviewed_role": "indirect_or_ambiguous"
+    },
+    {
+      "case_id": "TI-STARTER-013",
+      "uniprot": "P04439",
+      "probability": 0.13432,
+      "reviewed_role": "biomarker_or_stratifier"
+    },
+    {
+      "case_id": "TI-STARTER-013",
+      "uniprot": "P01911",
+      "probability": 0.10662,
+      "reviewed_role": "biomarker_or_stratifier"
+    },
+    {
+      "case_id": "TI-STARTER-013",
+      "uniprot": "P31358",
+      "probability": 0.53674,
+      "reviewed_role": "biologic_or_antibody_only"
+    },
+    {
+      "case_id": "TI-STARTER-013",
+      "uniprot": "P11836",
+      "probability": 0.07979,
+      "reviewed_role": "biologic_or_antibody_only"
+    },
+    {
+      "case_id": "TI-STARTER-014",
+      "uniprot": "P21453",
+      "probability": 0.93255,
+      "reviewed_role": "direct_target"
+    },
+    {
+      "case_id": "TI-STARTER-014",
+      "uniprot": "P13612",
+      "probability": 0.90831,
+      "reviewed_role": "biologic_or_antibody_only"
+    },
+    {
+      "case_id": "TI-STARTER-014",
+      "uniprot": "Q9UHD2",
+      "probability": 0.31936,
+      "reviewed_role": "indirect_or_ambiguous"
+    },
+    {
+      "case_id": "TI-STARTER-014",
+      "uniprot": "Q15303",
+      "probability": 0.26789,
+      "reviewed_role": "indirect_or_ambiguous"
+    },
+    {
+      "case_id": "TI-STARTER-014",
+      "uniprot": "P55085",
+      "probability": 0.22038,
+      "reviewed_role": "indirect_or_ambiguous"
+    },
+    {
+      "case_id": "TI-STARTER-014",
+      "uniprot": "Q14703",
+      "probability": 0.27631,
+      "reviewed_role": "indirect_or_ambiguous"
+    },
+    {
+      "case_id": "TI-STARTER-014",
+      "uniprot": "P04439",
+      "probability": 0.13424,
+      "reviewed_role": "biomarker_or_stratifier"
+    },
+    {
+      "case_id": "TI-STARTER-014",
+      "uniprot": "P01911",
+      "probability": 0.10654,
+      "reviewed_role": "biomarker_or_stratifier"
+    },
+    {
+      "case_id": "TI-STARTER-014",
+      "uniprot": "P31358",
+      "probability": 0.53684,
+      "reviewed_role": "biologic_or_antibody_only"
+    },
+    {
+      "case_id": "TI-STARTER-014",
+      "uniprot": "P11836",
+      "probability": 0.0798,
+      "reviewed_role": "biologic_or_antibody_only"
+    },
+    {
+      "case_id": "TI-STARTER-015",
+      "uniprot": "P01116",
+      "probability": 0.98019,
+      "reviewed_role": "direct_target"
+    },
+    {
+      "case_id": "TI-STARTER-015",
+      "uniprot": "P00533",
+      "probability": 0.88767,
+      "reviewed_role": "direct_target"
+    },
+    {
+      "case_id": "TI-STARTER-015",
+      "uniprot": "P15056",
+      "probability": 0.92284,
+      "reviewed_role": "direct_target"
+    },
+    {
+      "case_id": "TI-STARTER-015",
+      "uniprot": "P04626",
+      "probability": 0.36483,
+      "reviewed_role": "direct_target"
+    },
+    {
+      "case_id": "TI-STARTER-015",
+      "uniprot": "P11387",
+      "probability": 0.20395,
+      "reviewed_role": "indirect_or_ambiguous"
+    },
+    {
+      "case_id": "TI-STARTER-015",
+      "uniprot": "Q9NYV4",
+      "probability": 0.17016,
+      "reviewed_role": "indirect_or_ambiguous"
+    },
+    {
+      "case_id": "TI-STARTER-015",
+      "uniprot": "P11586",
+      "probability": 0.13365,
+      "reviewed_role": "indirect_or_ambiguous"
+    },
+    {
+      "case_id": "TI-STARTER-015",
+      "uniprot": "P01889",
+      "probability": 0.15365,
+      "reviewed_role": "indirect_or_ambiguous"
+    },
+    {
+      "case_id": "TI-STARTER-015",
+      "uniprot": "O95866",
+      "probability": 0.12793,
+      "reviewed_role": "indirect_or_ambiguous"
+    },
+    {
+      "case_id": "TI-STARTER-015",
+      "uniprot": "P06340",
+      "probability": 0.10631,
+      "reviewed_role": "indirect_or_ambiguous"
+    },
+    {
+      "case_id": "TI-STARTER-016",
+      "uniprot": "P00533",
+      "probability": 0.9088,
+      "reviewed_role": "direct_target"
+    },
+    {
+      "case_id": "TI-STARTER-016",
+      "uniprot": "P15056",
+      "probability": 0.93613,
+      "reviewed_role": "direct_target"
+    },
+    {
+      "case_id": "TI-STARTER-016",
+      "uniprot": "P01116",
+      "probability": 0.92157,
+      "reviewed_role": "direct_target"
+    },
+    {
+      "case_id": "TI-STARTER-016",
+      "uniprot": "P04626",
+      "probability": 0.36419,
+      "reviewed_role": "direct_target"
+    },
+    {
+      "case_id": "TI-STARTER-016",
+      "uniprot": "Q8IVT5",
+      "probability": 0.1848,
+      "reviewed_role": "pathway_member"
+    },
+    {
+      "case_id": "TI-STARTER-016",
+      "uniprot": "P01889",
+      "probability": 0.22854,
+      "reviewed_role": "indirect_or_ambiguous"
+    },
+    {
+      "case_id": "TI-STARTER-016",
+      "uniprot": "O95866",
+      "probability": 0.19154,
+      "reviewed_role": "indirect_or_ambiguous"
+    },
+    {
+      "case_id": "TI-STARTER-016",
+      "uniprot": "P06340",
+      "probability": 0.15962,
+      "reviewed_role": "indirect_or_ambiguous"
+    },
+    {
+      "case_id": "TI-STARTER-016",
+      "uniprot": "Q6VAB6",
+      "probability": 0.07897,
+      "reviewed_role": "pathway_member"
+    },
+    {
+      "case_id": "TI-STARTER-016",
+      "uniprot": "P62834",
+      "probability": 0.06151,
+      "reviewed_role": "indirect_or_ambiguous"
+    },
+    {
+      "case_id": "TI-STARTER-017",
+      "uniprot": "P01375",
+      "probability": 0.93708,
+      "reviewed_role": "biologic_or_antibody_only"
+    },
+    {
+      "case_id": "TI-STARTER-017",
+      "uniprot": "Q96P20",
+      "probability": 0.31997,
+      "reviewed_role": "indirect_or_ambiguous"
+    },
+    {
+      "case_id": "TI-STARTER-017",
+      "uniprot": "Q9HC29",
+      "probability": 0.26867,
+      "reviewed_role": "disease_associated_protein"
+    },
+    {
+      "case_id": "TI-STARTER-017",
+      "uniprot": "Q9Y2R2",
+      "probability": 0.22111,
+      "reviewed_role": "indirect_or_ambiguous"
+    },
+    {
+      "case_id": "TI-STARTER-017",
+      "uniprot": "P0DMV8",
+      "probability": 0.17163,
+      "reviewed_role": "indirect_or_ambiguous"
+    },
+    {
+      "case_id": "TI-STARTER-017",
+      "uniprot": "P01911",
+      "probability": 0.137,
+      "reviewed_role": "indirect_or_ambiguous"
+    },
+    {
+      "case_id": "TI-STARTER-017",
+      "uniprot": "P06702",
+      "probability": 0.10823,
+      "reviewed_role": "biomarker_or_stratifier"
+    },
+    {
+      "case_id": "TI-STARTER-017",
+      "uniprot": "P0DMV9",
+      "probability": 0.06897,
+      "reviewed_role": "indirect_or_ambiguous"
+    },
+    {
+      "case_id": "TI-STARTER-017",
+      "uniprot": "Q9Y6K9",
+      "probability": 0.05447,
+      "reviewed_role": "pathway_member"
+    },
+    {
+      "case_id": "TI-STARTER-017",
+      "uniprot": "Q676U5",
+      "probability": 0.04271,
+      "reviewed_role": "disease_associated_protein"
+    },
+    {
+      "case_id": "TI-STARTER-018",
+      "uniprot": "P01375",
+      "probability": 0.92692,
+      "reviewed_role": "biologic_or_antibody_only"
+    },
+    {
+      "case_id": "TI-STARTER-018",
+      "uniprot": "Q676U5",
+      "probability": 0.18296,
+      "reviewed_role": "disease_associated_protein"
+    },
+    {
+      "case_id": "TI-STARTER-019",
+      "uniprot": "Q969D9",
+      "probability": 0.88059,
+      "reviewed_role": "biologic_or_antibody_only"
+    },
+    {
+      "case_id": "TI-STARTER-019",
+      "uniprot": "Q96P20",
+      "probability": 0.35864,
+      "reviewed_role": "indirect_or_ambiguous"
+    },
+    {
+      "case_id": "TI-STARTER-019",
+      "uniprot": "P23458",
+      "probability": 0.30871,
+      "reviewed_role": "pathway_member"
+    },
+    {
+      "case_id": "TI-STARTER-019",
+      "uniprot": "P42226",
+      "probability": 0.25272,
+      "reviewed_role": "pathway_member"
+    },
+    {
+      "case_id": "TI-STARTER-019",
+      "uniprot": "Q9BYF1",
+      "probability": 0.20837,
+      "reviewed_role": "indirect_or_ambiguous"
+    },
+    {
+      "case_id": "TI-STARTER-019",
+      "uniprot": "P51692",
+      "probability": 0.16914,
+      "reviewed_role": "pathway_member"
+    },
+    {
+      "case_id": "TI-STARTER-019",
+      "uniprot": "P05113",
+      "probability": 0.5775,
+      "reviewed_role": "biologic_or_antibody_only"
+    },
+    {
+      "case_id": "TI-STARTER-019",
+      "uniprot": "Q9Y2W7",
+      "probability": 0.14509,
+      "reviewed_role": "indirect_or_ambiguous"
+    },
+    {
+      "case_id": "TI-STARTER-019",
+      "uniprot": "Q9C0K0",
+      "probability": 0.06744,
+      "reviewed_role": "indirect_or_ambiguous"
+    },
+    {
+      "case_id": "TI-STARTER-019",
+      "uniprot": "P15260",
+      "probability": 0.0546,
+      "reviewed_role": "indirect_or_ambiguous"
+    },
+    {
+      "case_id": "TI-STARTER-020",
+      "uniprot": "P01375",
+      "probability": 0.9352,
+      "reviewed_role": "biologic_or_antibody_only"
+    },
+    {
+      "case_id": "TI-STARTER-020",
+      "uniprot": "P08311",
+      "probability": 0.35548,
+      "reviewed_role": "indirect_or_ambiguous"
+    },
+    {
+      "case_id": "TI-STARTER-020",
+      "uniprot": "P06702",
+      "probability": 0.28421,
+      "reviewed_role": "biomarker_or_stratifier"
+    },
+    {
+      "case_id": "TI-STARTER-020",
+      "uniprot": "P05109",
+      "probability": 0.20755,
+      "reviewed_role": "biomarker_or_stratifier"
+    },
+    {
+      "case_id": "TI-STARTER-020",
+      "uniprot": "Q9BYX4",
+      "probability": 0.16884,
+      "reviewed_role": "indirect_or_ambiguous"
+    },
+    {
+      "case_id": "TI-STARTER-020",
+      "uniprot": "O95786",
+      "probability": 0.13679,
+      "reviewed_role": "indirect_or_ambiguous"
+    }
+  ]
+}

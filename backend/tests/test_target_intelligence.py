@@ -99,9 +99,72 @@ def test_transient_chembl_failure_does_not_claim_qsar_unready(monkeypatch):
 
     scores = _score_candidate(candidate, {"biological_relevance": 0.4, "evidence_quality": 0.3, "qsar_readiness": 0.3})
     assert scores["qsar_readiness"] is None
+    assert scores["composite"] == 34.29
     assert "QSAR readiness unavailable" in scores["labels"]
     assert "Biologically relevant, QSAR-unready" not in scores["labels"]
     assert scores["explanations"]["chembl_status"] == "temporarily_unavailable"
+    assert "composite_unavailable_reason" not in scores["explanations"]
+
+
+def test_search_endpoint_returns_unavailable_composite_when_only_readiness_is_weighted(monkeypatch):
+    candidates = [
+        TargetCandidate("Unavailable activity count", "P34567", True),
+        TargetCandidate("Unavailable target", "P12345", True),
+        TargetCandidate("Available target", "P23456", True),
+    ]
+
+    def enrich(accession):
+        if accession == "P12345":
+            raise TargetIntelligenceError("source timeout")
+        if accession == "P34567":
+            return {"status": "ok", "target_id": "CHEMBL2", "activity_count": None}
+        return {"status": "ok", "target_id": "CHEMBL1", "activity_count": 0}
+
+    monkeypatch.setattr(target_intelligence, "search_uniprot_targets", lambda *_args, **_kwargs: candidates)
+    monkeypatch.setattr(target_intelligence, "_cached_chembl_enrichment", enrich)
+    monkeypatch.setattr(app_module, "_target_intelligence_is_public", lambda: True)
+    monkeypatch.setattr(app_module, "_target_intelligence_quota_response", lambda *_args: None)
+    monkeypatch.setattr(app_module, "_record_target_intelligence_usage", lambda *_args: None)
+
+    response = app_module.app.test_client().post("/api/target-intelligence/search", json={
+        "question": "Which human protein targets are associated with Alzheimer's disease?",
+        "source_types": ["uniprot"],
+        "ranking_weights": {"biological_relevance": 0, "evidence_quality": 0, "qsar_readiness": 1},
+        "llm_enhance": False,
+    })
+
+    assert response.status_code == 200
+    available, unavailable, unavailable_activity = response.get_json()["targets"]
+    assert available["identifiers"]["uniprot"] == "P23456"
+    assert available["scores"]["composite"] == 10.0
+    assert unavailable["identifiers"]["uniprot"] == "P12345"
+    scores = unavailable["scores"]
+    assert scores["biological_relevance"] == 45.0
+    assert scores["evidence_quality"] == 20.0
+    assert scores["qsar_readiness"] is None
+    assert scores["composite"] is None
+    assert scores["explanations"]["composite_unavailable_reason"] == (
+        "Composite score unavailable because all weight is assigned to QSAR readiness and ChEMBL could not be checked."
+    )
+    assert unavailable_activity["identifiers"]["uniprot"] == "P34567"
+    assert unavailable_activity["scores"]["composite"] is None
+    assert unavailable_activity["scores"]["explanations"]["chembl_activity_status"] == "temporarily_unavailable"
+
+
+def test_composite_uses_all_three_weights_when_readiness_is_available(monkeypatch):
+    monkeypatch.setattr(target_intelligence, "_cached_chembl_enrichment", lambda _accession: {
+        "status": "ok", "target_id": "CHEMBL1", "activity_count": 99,
+    })
+    candidate = TargetCandidate("Example target", "P12345", True, literature_hits=2, supporting_source_ids=["PMID:1"])
+    enrich_target_with_chembl(candidate)
+
+    scores = _score_candidate(candidate, normalize_weights(None))
+
+    assert scores["biological_relevance"] == 65.0
+    assert scores["evidence_quality"] == 56.0
+    assert scores["qsar_readiness"] == 75.0
+    assert scores["composite"] == 65.3
+    assert "composite_unavailable_reason" not in scores["explanations"]
 
 
 def test_missing_chembl_mapping_remains_explicitly_qsar_unready(monkeypatch):
