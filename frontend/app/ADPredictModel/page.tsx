@@ -3,6 +3,7 @@
 import type React from "react"
 import { useEffect, useState, useRef } from "react"
 import { toast } from "sonner"
+import { computeErrorMessage, readComputeError } from "@/lib/compute-errors"
 import Link from "next/link"
 import {
   Brain,
@@ -123,6 +124,8 @@ export default function ADPredictModelPage() {
   const [batchSort, setBatchSort] = useState("default")
   const [isLoading, setIsLoading] = useState(false)
   const [isBatchLoading, setIsBatchLoading] = useState(false)
+  const [singleError, setSingleError] = useState("")
+  const [batchError, setBatchError] = useState("")
   const [historyVersion, setHistoryVersion] = useState(0)
 
   const smilesCanvasRef = useRef<HTMLCanvasElement>(null)
@@ -219,11 +222,13 @@ export default function ADPredictModelPage() {
   }
 
   const predictSingle = async () => {
+    if (isLoading) return
     if (!smilesInput.trim()) {
-      toast.warning("Please enter a SMILES string.")
+      setSingleError("Please enter a SMILES string.")
       return
     }
 
+    setSingleError("")
     setIsLoading(true)
     setSingleResults(null)
 
@@ -234,7 +239,7 @@ export default function ADPredictModelPage() {
         body: JSON.stringify({ smiles: smilesInput, target_protein: targetProtein }),
       })
 
-      if (!response.ok) throw new Error(`Server error: ${response.status}`)
+      if (!response.ok) throw new Error(await readComputeError(response))
       const data = await response.json()
 
       setSingleResults(data)
@@ -246,7 +251,7 @@ export default function ADPredictModelPage() {
         target: targetProtein,
       })
     } catch (error) {
-      toast.error(`Error: ${error instanceof Error ? error.message : "Unknown error"}`)
+      setSingleError(computeErrorMessage(error, "Could not complete the prediction. Check your connection and try again."))
     } finally {
       setIsLoading(false)
     }
@@ -259,10 +264,11 @@ export default function ADPredictModelPage() {
       .map((s) => s.trim())
       .filter((s) => s)
     if (smilesList.length === 0) {
-      toast.warning("Please enter at least one SMILES string.")
+      setBatchError("Please enter at least one SMILES string.")
       return
     }
 
+    setBatchError("")
     setIsBatchLoading(true)
     setBatchResults([])
 
@@ -274,7 +280,7 @@ export default function ADPredictModelPage() {
         body: JSON.stringify(payload),
       })
 
-      if (!response.ok) throw new Error(`Server error: ${response.status}`)
+      if (!response.ok) throw new Error(await readComputeError(response))
       const results = await response.json()
 
       setBatchResults(results)
@@ -285,7 +291,7 @@ export default function ADPredictModelPage() {
         results,
       })
     } catch (error) {
-      toast.error(`Error: ${error instanceof Error ? error.message : "Unknown error"}`)
+      setBatchError(computeErrorMessage(error, "Could not complete batch prediction. Check your connection and try again."))
     } finally {
       setIsBatchLoading(false)
     }
@@ -554,13 +560,13 @@ export default function ADPredictModelPage() {
                     <h3 className="text-sm font-medium text-stone-400 mb-3">Example Compounds</h3>
                     <div className="flex flex-wrap gap-2">
                       {[
-                        { name: "Donepezil", smiles: "O=C1/C(=C/c2ccc(OC)c(OC)c2)c2cc(ccc2O1)N1CCOCC1" },
-                        { name: "Rivastigmine", smiles: "CC(C)N(C)C(=O)OC1=CC=CC(=C1)N(C)C(=O)C" },
-                        { name: "Galantamine", smiles: "CN1CC[C@]2(C[C@H]1C3=C2C=C(C=C3)OC)O" },
-                        { name: "Memantine", smiles: "C1C2CC3CC1C(C2)(N)C3" },
-                        { name: "Celecoxib", smiles: "CC1=CC=C(C=C1)C1=C(C=NN1C1=CC=C(C=C1)S(N)(=O)=O)C(F)(F)F" },
-                        { name: "Tacrine", smiles: "c1ccc2c(c1)c(c3cccc(N)c3)nc2N" },
-                        { name: "Rasagiline", smiles: "C#C[C@H]1CCCNC1" },
+                        { name: "Donepezil", smiles: "COC1=C(C=C2C(=C1)CC(C2=O)CC3CCN(CC3)CC4=CC=CC=C4)OC" },
+                        { name: "Rivastigmine", smiles: "CCN(C)C(=O)OC1=CC=CC(=C1)[C@H](C)N(C)C" },
+                        { name: "Galantamine", smiles: "CN1CC[C@@]23C=C[C@@H](C[C@@H]2OC4=C(C=CC(=C34)C1)OC)O" },
+                        { name: "Memantine", smiles: "CC12CC3CC(C1)(CC(C3)(C2)N)C" },
+                        { name: "Celecoxib", smiles: "CC1=CC=C(C=C1)C2=CC(=NN2C3=CC=C(C=C3)S(=O)(=O)N)C(F)(F)F" },
+                        { name: "Tacrine", smiles: "C1CCC2=NC3=CC=CC=C3C(=C2C1)N" },
+                        { name: "Rasagiline", smiles: "C#CCN[C@@H]1CCC2=CC=CC=C12" },
                       ].map((ex) => (
                         <button
                           key={ex.name}
@@ -573,6 +579,7 @@ export default function ADPredictModelPage() {
                     </div>
                   </div>
 
+                  {singleError && <p role="alert" className="mt-4 text-sm text-rose-300">{singleError}</p>}
                   {/* Single results */}
                   {singleResults && (
                     <motion.div
@@ -599,7 +606,7 @@ export default function ADPredictModelPage() {
                                   <tr key={index} className="border-t border-stone-800/50">
                                     <td className="p-3 text-stone-200">{result.target_protein}</td>
                                     <td className={cn("p-3 font-bold", isActive ? "text-emerald-400" : "text-red-400")}>
-                                      {result.prediction}
+                                      {result.error || result.prediction}
                                     </td>
                                     <td className="p-3 text-stone-300">
                                       {result.error ? "N/A" : `${(result.confidence * 100).toFixed(1)}%`}
@@ -744,6 +751,7 @@ export default function ADPredictModelPage() {
                     )}
                   </button>
 
+                  {batchError && <p role="alert" className="mt-4 text-sm text-rose-300">{batchError}</p>}
                   {/* Batch results */}
                   {batchResults.length > 0 && (
                     <motion.div variants={fadeUp} initial="hidden" animate="show" className="mt-8">

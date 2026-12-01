@@ -1009,7 +1009,7 @@ export default function TargetIntelligencePage() {
                         ) : user ? (
                           <button type="button" onClick={() => void saveReport()} className="inline-flex items-center gap-1 rounded-lg border border-stone-700 px-2.5 py-1.5 text-xs font-semibold text-stone-300 hover:border-rose-500/40 hover:text-white"><ArrowRight className="h-3 w-3" />Save report to hand off</button>
                         ) : (
-                          <Link href={`/login?next=${encodeURIComponent(handoffPath)}`} className="inline-flex items-center gap-1 rounded-lg border border-stone-700 px-2.5 py-1.5 text-xs font-semibold text-stone-300 hover:border-rose-500/40 hover:text-white"><ArrowRight className="h-3 w-3" />Sign in to use in Data Collection</Link>
+                          <Link href={handoffPath} className="inline-flex items-center gap-1 rounded-lg border border-stone-700 px-2.5 py-1.5 text-xs font-semibold text-stone-300 hover:border-rose-500/40 hover:text-white"><ArrowRight className="h-3 w-3" />Use in Data Collection</Link>
                         )
                       })()}
                       {target.evidence.slice(0, 5).map((sourceId) => {

@@ -174,15 +174,12 @@ def test_model_registry_contains_paper_model_families():
     assert expected.issubset(models)
 
 
-def test_prediction_endpoint_requires_authentication(monkeypatch):
-    # Do not depend on a developer's local .env file. A configured auth
-    # provider is enough to exercise the missing-header boundary; no token
-    # verification request is made for this case.
+def test_prediction_endpoint_rejects_invalid_credentials(monkeypatch):
     monkeypatch.setattr(qsarify_app, "SUPABASE_URL", "https://auth.example.invalid")
     monkeypatch.setattr(qsarify_app, "SUPABASE_JWT_SECRET", None)
     client = qsarify_app.app.test_client()
 
-    response = client.post("/predict", json={})
+    response = client.post("/predict", json={}, headers={"Authorization": "Invalid"})
 
     assert response.status_code == 401
     assert "error" in response.get_json()

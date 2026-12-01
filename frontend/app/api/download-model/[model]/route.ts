@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { getFlaskUrl, getFlaskHeaders, forwardSetCookie } from '@/lib/flask-proxy';
+import { flaskJsonResponse, getFlaskUrl, getFlaskHeaders, forwardSetCookie } from '@/lib/flask-proxy';
 
 export async function GET(
   request: NextRequest,
@@ -9,18 +9,12 @@ export async function GET(
     const { model } = await params;
     
     const headers = await getFlaskHeaders(request);
-    const flaskResponse = await fetch(getFlaskUrl(`/download-model?model_name=${model}`), {
+    const flaskResponse = await fetch(getFlaskUrl(`/download-model?model_name=${encodeURIComponent(model)}`), {
       method: 'GET',
       headers,
     });
 
-    if (!flaskResponse.ok) {
-      const details = await flaskResponse.text().catch(() => '');
-      return NextResponse.json(
-        { error: 'Failed to download model from Flask backend', details },
-        { status: flaskResponse.status }
-      );
-    }
+    if (!flaskResponse.ok) return flaskJsonResponse(flaskResponse)
 
     const fileBuffer = await flaskResponse.arrayBuffer();
     const response = new NextResponse(fileBuffer);

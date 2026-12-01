@@ -29,6 +29,7 @@ export default function StudyHub({ archivedOnly = false }: { archivedOnly?: bool
   const [payload, setPayload] = useState<HubPayload | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
+  const [needsSignIn, setNeedsSignIn] = useState(false)
   const [createOpen, setCreateOpen] = useState(false)
   const [name, setName] = useState("")
   const [question, setQuestion] = useState("")
@@ -46,7 +47,11 @@ export default function StudyHub({ archivedOnly = false }: { archivedOnly?: bool
     try {
       setPayload(await fetchJson<HubPayload>("/api/target-intelligence/workspaces", { cache: "no-store", signal: controller.signal }))
     } catch (reason) {
-      setError(reason instanceof ApiRequestError ? `${reason.message}${reason.requestId ? ` (Request ${reason.requestId})` : ""}` : reason instanceof DOMException && reason.name === "AbortError" ? "Loading Studies timed out. Retry when the authentication service is available." : "Unable to load Studies")
+      if (reason instanceof ApiRequestError && reason.status === 401) {
+        setNeedsSignIn(true)
+      } else {
+        setError(reason instanceof ApiRequestError ? `${reason.message}${reason.requestId ? ` (Request ${reason.requestId})` : ""}` : reason instanceof DOMException && reason.name === "AbortError" ? "Loading Studies timed out. Retry when the authentication service is available." : "Unable to load Studies")
+      }
     } finally {
       window.clearTimeout(timeout)
       setLoading(false)
@@ -101,6 +106,17 @@ export default function StudyHub({ archivedOnly = false }: { archivedOnly?: bool
   const visibleStudies = studies.slice((page - 1) * STUDIES_PER_PAGE, page * STUDIES_PER_PAGE)
   useEffect(() => { setPage((current) => Math.min(current, pageCount)) }, [pageCount])
   const v2Enabled = payload?.workspace_v2 === true
+
+  if (needsSignIn) {
+    return (
+      <section className="mx-auto max-w-2xl px-6 py-16">
+        <h1 className="text-3xl font-semibold text-white">Target Modeling Workspace</h1>
+        <Link href="/login?next=%2FTargetModelingWorkspace" className="mt-4 inline-block text-violet-200 underline">
+          Sign in to save work to a Study and deploy workspace models
+        </Link>
+      </section>
+    )
+  }
 
   return (
     <div className="min-h-screen px-4 py-10 pb-28 sm:px-6 lg:px-8">

@@ -1,5 +1,6 @@
 import { createClient } from "@/lib/supabase/server"
-import { type NextRequest } from "next/server"
+import { isIP } from "node:net"
+import { NextResponse, type NextRequest } from "next/server"
 
 /**
  * Get the Flask backend base URL from environment.
@@ -23,6 +24,13 @@ export async function getFlaskHeaders(
 
   if (contentType) {
     headers["Content-Type"] = contentType
+  }
+
+  // The ingress adds its observed client address at the right of the chain.
+  // Build this private upstream header here instead of accepting it from clients.
+  const clientIp = request.headers.get("x-forwarded-for")?.split(",").at(-1)?.trim()
+  if (clientIp && isIP(clientIp)) {
+    headers["X-QSARify-Client-IP"] = clientIp
   }
 
   // Forward cookies for Flask session continuity
@@ -57,4 +65,25 @@ export function forwardSetCookie(
   if (setCookie) {
     nextResponse.headers.set("Set-Cookie", setCookie)
   }
+}
+
+/** Keep Flask's status, session cookie and quota reset visible to the client. */
+export function flaskJsonResponse(upstream: Response): Response {
+  let response: Response
+  if (upstream.headers.get("content-type")?.includes("application/json")) {
+    response = new Response(upstream.body, {
+      status: upstream.status,
+      headers: { "Content-Type": "application/json" },
+    })
+  } else {
+    void upstream.body?.cancel()
+    const status = upstream.ok ? 502 : upstream.status
+    const error = status === 413 ? "The request exceeds the allowed size." : "The service could not complete the request."
+    response = NextResponse.json({ error }, { status })
+  }
+  forwardSetCookie(upstream, response)
+  const retryAfter = upstream.headers.get("retry-after")
+  if (upstream.status === 429 && retryAfter) response.headers.set("Retry-After", retryAfter)
+  response.headers.set("Cache-Control", "no-store")
+  return response
 }

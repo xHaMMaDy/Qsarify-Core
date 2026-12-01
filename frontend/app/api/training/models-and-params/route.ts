@@ -1,5 +1,5 @@
 import { type NextRequest, NextResponse } from "next/server"
-import { getFlaskUrl, getFlaskHeaders } from "@/lib/flask-proxy"
+import { flaskJsonResponse, getFlaskUrl, getFlaskHeaders } from "@/lib/flask-proxy"
 
 export async function GET(request: NextRequest) {
   try {
@@ -8,13 +8,7 @@ export async function GET(request: NextRequest) {
       headers,
       cache: "no-store",
     })
-    const data = await response.json().catch(() => null)
-
-    if (!response.ok || !data || !Array.isArray(data.models) || !data.hyperparameters) {
-      throw new Error(`Flask model catalog returned an invalid response (${response.status})`)
-    }
-
-    return NextResponse.json(data)
+    return flaskJsonResponse(response)
   } catch (error) {
     console.error("Error fetching models and params from Flask:", error)
 

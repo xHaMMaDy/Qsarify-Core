@@ -9,6 +9,23 @@ export const isSupabaseConfigured =
   typeof process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY === "string" &&
   process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY.length > 0
 
+const FLASK_COMPUTE_ROUTES = new Set([
+  "/api/predict",
+  "/api/chembl-data-stream",
+  "/api/training/models-and-params",
+  "/api/training/process-data",
+  "/api/training/reset",
+  "/api/training/train",
+  "/api/training/tune-hyperparameters",
+  "/api/training/update-session-data",
+  "/api/training/upload",
+])
+
+function usesFlaskComputeLimits(path: string) {
+  return FLASK_COMPUTE_ROUTES.has(path) ||
+    /^\/api\/(training\/task-status|download-(model|tuned-model|report|tuning-report))\/[^/]+$/.test(path)
+}
+
 export async function updateSession(request: NextRequest) {
   // If Supabase is not configured, just continue without auth
   if (!isSupabaseConfigured) {
@@ -52,7 +69,7 @@ export async function updateSession(request: NextRequest) {
   const secureResponse = addSecurityHeaders(supabaseResponse)
 
   // Rate limiting for API endpoints
-  if (requestUrl.pathname.startsWith('/api/')) {
+  if (requestUrl.pathname.startsWith('/api/') && !usesFlaskComputeLimits(requestUrl.pathname)) {
     const endpoint = requestUrl.pathname.replace('/api/', '').split('/')[0]
 
     if (!checkRateLimit(request, endpoint)) {

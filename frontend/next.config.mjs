@@ -1,6 +1,9 @@
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   output: 'standalone',
+  async redirects() {
+    return [{ source: '/ADPredict', destination: '/ADPredictModel', permanent: true }]
+  },
   images: {
     remotePatterns: [
       { protocol: 'https', hostname: 'i.imgur.com' },

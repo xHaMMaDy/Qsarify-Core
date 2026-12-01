@@ -7,6 +7,8 @@ import { FlaskConical, Database, Brain, Crosshair, ChevronRight, ChevronDown, Do
 import { motion, AnimatePresence } from "framer-motion"
 import SciTerm from "@/components/shared/SciTerm"
 import { useKeyboardShortcuts } from "@/hooks/useKeyboardShortcuts"
+import { computeErrorMessage, readComputeError } from "@/lib/compute-errors"
+import { useAuth } from "@/lib/contexts/AuthContext"
 import { cn } from "@/lib/utils"
 
 const EASE_OUT_QUART: [number, number, number, number] = [0.25, 1, 0.5, 1]
@@ -24,10 +26,10 @@ interface CompoundData {
 }
 
 const exampleUniProtIDs = [
-  { id: "P43490", name: "Human Estrogen Receptor Alpha" },
+  { id: "P43490", name: "Human NAMPT (visfatin)" },
   { id: "P00533", name: "Human Epidermal Growth Factor Receptor (EGFR)" },
-  { id: "P04629", name: "Human Serotonin Receptor 1A" },
-  { id: "P08172", name: "Human Beta-2 adrenergic receptor" },
+  { id: "P04629", name: "Human NTRK1 (TrkA)" },
+  { id: "P08172", name: "Human Muscarinic acetylcholine receptor M2 (CHRM2)" },
   { id: "P27338", name: "Human Monoamine oxidase B" },
   { id: "P35354", name: "Human Cyclooxygenase-2" },
   { id: "P22303", name: "Human Acetylcholinesterase" },
@@ -88,6 +90,7 @@ function WorkflowBreadcrumb({ currentStep }: { currentStep: 1 | 2 | 3 }) {
 }
 
 export default function DataCollectionPage() {
+  const { user, loading: authLoading } = useAuth()
   // Removed canvasRef - 3D background handled by global Background3D component
   const [changelogContent, setChangelogContent] = useState("")
   const [cachedChangelogHtml, setCachedChangelogHtml] = useState<string | null>(null)
@@ -299,11 +302,15 @@ export default function DataCollectionPage() {
     setLogMessages((prev) => [...prev, { message, type }])
   }
 
-  // Run analysis function (SSE + graceful end handling)
+  // Fetch SSE directly so HTTP failures can be distinguished from stream errors.
   const runAnalysis = async () => {
+    if (isAnalysisRunning) return
     setIsAnalysisRunning(true)
     setAnalysisStarted(true)
     setLogMessages([])
+    setCurrentData([])
+    setFilteredData([])
+    setDatasetSaveState("idle")
 
     try {
       logMessage("Starting ChEMBL data collection...", "info")
@@ -314,51 +321,49 @@ export default function DataCollectionPage() {
         threshold: activityThreshold.toString(),
       })
 
-      const eventSource = new EventSource(`/api/chembl-data-stream?${params}`)
-      let finished = false
+      const response = await fetch(`/api/chembl-data-stream?${params}`, {
+        headers: { Accept: "text/event-stream" },
+        cache: "no-store",
+      })
+      if (!response.ok) throw new Error(await readComputeError(response))
+      if (!response.body || !response.headers.get("content-type")?.includes("text/event-stream")) {
+        throw new Error("ChEMBL collection returned an invalid response.")
+      }
 
-      // Default messages (progress)
-      eventSource.onmessage = (event) => {
-        try {
-          // Backend may send JSON or plain text
-          let payload: any
-          try {
-            payload = JSON.parse(event.data)
-          } catch {
-            payload = { message: event.data, type: "info" }
-          }
-
-          logMessage(payload.message, payload.type)
-
-          if ((payload.type === "result" || payload.type === "complete" || payload.type === "success") && payload.data) {
+      const reader = response.body.pipeThrough(new TextDecoderStream()).getReader()
+      let buffer = ""
+      try {
+        for (;;) {
+          const { value, done } = await reader.read()
+          if (done) break
+          buffer += value
+          let separator = buffer.indexOf("\n\n")
+          while (separator !== -1) {
+            const frame = buffer.slice(0, separator)
+            buffer = buffer.slice(separator + 2)
+            separator = buffer.indexOf("\n\n")
+            // Flask emits one JSON data line per frame.
+            if (!frame.startsWith("data:")) continue
+            const payload = JSON.parse(frame.slice(5))
+            if (payload.type === "error") {
+              throw new Error(payload.message || "ChEMBL collection failed.")
+            }
+            if (typeof payload.message === "string") logMessage(payload.message, payload.type)
+            if (payload.type !== "result" || !Array.isArray(payload.data)) continue
             const processedData = getUniqueCompounds(payload.data)
             setCurrentData(processedData)
             setFilteredData(processedData)
+            return
           }
-        } catch (error) {
-          console.error("Error parsing SSE data:", error)
         }
+      } finally {
+        await reader.cancel().catch(() => {})
       }
 
-      // Our Next proxy emits a final custom `end` event when the stream
-      // finishes successfully. Close cleanly and do NOT show an error.
-      eventSource.addEventListener("end", () => {
-        finished = true
-        eventSource.close()
-        setIsAnalysisRunning(false)
-        logMessage("Analysis complete!", "success")
-      })
-
-      // Browsers call onerror for any close; only show error if not finished
-      eventSource.onerror = () => {
-        if (!finished) {
-          logMessage("Connection error occurred", "error")
-        }
-        try { eventSource.close() } catch {}
-        setIsAnalysisRunning(false)
-      }
+      throw new Error("The ChEMBL connection closed before results arrived. Please try again.")
     } catch (error) {
-      logMessage(`Error: ${error}`, "error")
+      logMessage(computeErrorMessage(error, "Could not connect to ChEMBL collection. Check your connection and try again."), "error")
+    } finally {
       setIsAnalysisRunning(false)
     }
   }
@@ -402,7 +407,7 @@ export default function DataCollectionPage() {
   }
 
   const saveDatasetToWorkspace = async () => {
-    if (!workspaceId || !workspaceTargetId || currentData.length === 0) return
+    if (!user || !workspaceId || !workspaceTargetId || currentData.length === 0) return
     if (!window.confirm("Save this collected ChEMBL dataset to the QSAR Study Workspace for later training?")) return
     setDatasetSaveState("saving")
     try {
@@ -595,8 +600,7 @@ export default function DataCollectionPage() {
                   <p className="text-xs text-stone-500 mt-2">
                     Enter a <SciTerm term="UniProt">UniProt</SciTerm> accession ID (e.g., P56817 for{" "}
                     <SciTerm term="BACE1">BACE1</SciTerm>, P22303 for{" "}
-                    <SciTerm term="AChE">AChE</SciTerm>). Browse the examples below for common
-                    Alzheimer&apos;s targets.
+                    <SciTerm term="AChE">AChE</SciTerm>). The examples below include human targets from several research areas.
                   </p>
                 </div>
 
@@ -951,7 +955,8 @@ export default function DataCollectionPage() {
                       >
                         Next: Train Models <ArrowRight className="w-3.5 h-3.5" />
                       </Link>
-                      {workspaceId && workspaceTargetId && <button type="button" onClick={() => void saveDatasetToWorkspace()} disabled={datasetSaveState === "saving" || datasetSaveState === "saved"} className="ml-3 inline-flex items-center gap-1.5 rounded-lg border border-emerald-400/30 px-3 py-2 text-xs font-semibold text-emerald-200 hover:bg-emerald-500/10 disabled:opacity-60">{datasetSaveState === "saving" ? "Saving dataset…" : datasetSaveState === "saved" ? "Dataset saved to workspace" : "Save dataset to Study Workspace"}</button>}
+                      {user && workspaceId && workspaceTargetId && <button type="button" onClick={() => void saveDatasetToWorkspace()} disabled={datasetSaveState === "saving" || datasetSaveState === "saved"} className="ml-3 inline-flex items-center gap-1.5 rounded-lg border border-emerald-400/30 px-3 py-2 text-xs font-semibold text-emerald-200 hover:bg-emerald-500/10 disabled:opacity-60">{datasetSaveState === "saving" ? "Saving dataset…" : datasetSaveState === "saved" ? "Dataset saved to workspace" : "Save dataset to Study Workspace"}</button>}
+                      {!authLoading && !user && <Link href="/login?next=%2FTargetModelingWorkspace" className="ml-3 text-xs text-violet-200 underline">Sign in to save datasets to a Study</Link>}
                     </div>
                   )}
                 </div>

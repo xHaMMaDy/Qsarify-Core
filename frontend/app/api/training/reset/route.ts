@@ -1,15 +1,15 @@
 import { type NextRequest, NextResponse } from "next/server"
+import { flaskJsonResponse, getFlaskHeaders, getFlaskUrl } from "@/lib/flask-proxy"
 
 export async function POST(request: NextRequest) {
   try {
-    // ModelBench currently keeps its working state in the browser. There is
-    // no server-side training-session store to clear, so report that boundary
-    // explicitly instead of claiming that server models were deleted.
-    return NextResponse.json({
-      message: "Client training session reset acknowledged.",
-      serverCleanup: false,
+    const response = await fetch(getFlaskUrl("/api/training/reset"), {
+      method: "POST",
+      headers: await getFlaskHeaders(request),
     })
+    return flaskJsonResponse(response)
   } catch (error) {
-    return NextResponse.json({ error: String(error) }, { status: 500 })
+    console.error("Error proxying training reset:", error)
+    return NextResponse.json({ error: "Training reset service unavailable." }, { status: 503 })
   }
 }

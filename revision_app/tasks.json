@@ -1,0 +1,103 @@
+[
+ {
+  "id": "A1_anonymous_access",
+  "title": "Anonymous generous-rate-limited core flows, visible errors, UI content fixes",
+  "model": "gpt-6.2-sol",
+  "effort": "high",
+  "mode": "write",
+  "paths": [
+   "backend/app.py",
+   "backend/services/",
+   "backend/tests/",
+   "frontend/app/",
+   "frontend/components/",
+   "frontend/lib/",
+   "frontend/middleware.ts",
+   "frontend/next.config.mjs"
+  ],
+  "network": true,
+  "verify": true,
+  "status": "done",
+  "timeout": "4h",
+  "account": "w04",
+  "started": "2026-12-01_0131",
+  "finished": "2026-12-01_0152",
+  "report": "revision_app/reports/A1_anonymous_access_REPORT.md",
+  "threadId": "01a22ecc-6cc3-7531-96ae-b7010267bed6"
+ },
+ {
+  "id": "A2_csp_cloudflare_insights",
+  "title": "Allow Cloudflare Insights beacon in production CSP",
+  "model": "gpt-6.2-astra",
+  "effort": "medium",
+  "mode": "write",
+  "paths": [
+   "frontend/lib/utils/security.ts",
+   "frontend/next.config.mjs",
+   "frontend/middleware.ts",
+   "frontend/__tests__/",
+   "frontend/lib/utils/__tests__/"
+  ],
+  "network": false,
+  "verify": true,
+  "status": "queued",
+  "after": "A1_anonymous_access"
+ },
+ {
+  "id": "A1_anonymous_access__verify",
+  "title": "Cross-check of A1_anonymous_access",
+  "model": "gpt-6.2-astra",
+  "effort": "high",
+  "mode": "read",
+  "paths": [],
+  "brief": "_verify_A1_anonymous_access",
+  "verify_of": "A1_anonymous_access",
+  "status": "done",
+  "account": "w06",
+  "started": "2026-12-01_0152",
+  "finished": "2026-12-01_0200",
+  "report": "revision_app/reports/A1_anonymous_access__verify_REPORT.md",
+  "threadId": "01a22edf-ee71-72a0-893b-c5f7c8fffe9f"
+ },
+ {
+  "id": "A1_anonymous_access_fix",
+  "title": "Fix cross-check findings of A1_anonymous_access",
+  "model": "gpt-6.2-sol",
+  "effort": "high",
+  "mode": "write",
+  "paths": [
+   "backend/app.py",
+   "backend/services/",
+   "backend/tests/",
+   "frontend/app/",
+   "frontend/components/",
+   "frontend/lib/",
+   "frontend/middleware.ts",
+   "frontend/next.config.mjs"
+  ],
+  "network": true,
+  "verify": true,
+  "status": "done",
+  "account": "w08",
+  "started": "2026-12-01_0200",
+  "finished": "2026-12-01_0210",
+  "report": "revision_app/reports/A1_anonymous_access_fix_REPORT.md",
+  "threadId": "01a22ee7-1dcf-7471-bc78-54cd6a59a515"
+ },
+ {
+  "id": "A1_anonymous_access_fix__verify",
+  "title": "Cross-check of A1_anonymous_access_fix",
+  "model": "gpt-6.2-astra",
+  "effort": "high",
+  "mode": "read",
+  "paths": [],
+  "brief": "_verify_A1_anonymous_access_fix",
+  "verify_of": "A1_anonymous_access_fix",
+  "status": "done",
+  "account": "res03",
+  "started": "2026-12-01_0210",
+  "finished": "2026-12-01_0215",
+  "report": "revision_app/reports/A1_anonymous_access_fix__verify_REPORT.md",
+  "threadId": "01a22ef0-0317-73a0-b141-8cac0cb10587"
+ }
+]

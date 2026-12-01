@@ -1,5 +1,7 @@
 "use client"
 
+import { computeErrorMessage, readComputeError } from "@/lib/compute-errors"
+
 import { useEffect, useRef, useCallback, useState } from "react"
 import { useModelBenchState } from "../../hooks/useModelBenchState"
 import { useClientLogger } from "../../hooks/useClientLogger"
@@ -370,96 +372,26 @@ export default function ModelBenchPage() {
       
       const duration = Date.now() - startTime
       
-      if (options.isDownload) {
-        if (!response.ok) {
-          logger.logApiCall({
-            endpoint,
-            method: options.method || 'GET',
-            status: response.status,
-            error: `Failed to download file: ${response.statusText}`,
-            duration,
-            timestamp: new Date().toISOString(),
-            type: 'error'
-          })
-          throw new Error(`Failed to download file: ${response.statusText}`)
-        }
-        
-        logger.logApiCall({
-          endpoint,
-          method: options.method || 'GET',
-          status: response.status,
-          duration,
-          timestamp: new Date().toISOString(),
-          type: 'success'
-        })
-        return await response.blob()
-      }
-
-      const contentType = response.headers.get("content-type")
-      if (contentType && contentType.indexOf("application/json") !== -1) {
-        const data = await response.json()
-        if (!response.ok) {
-          const errorMessage = data.error || `HTTP error! status: ${response.status}`
-          const errorDetails = data.details || 'No additional details provided.'
-          
-          logger.logApiCall({
-            endpoint,
-            method: options.method || 'GET',
-            status: response.status,
-            error: `${errorMessage}. Details: ${errorDetails}`,
-            duration,
-            timestamp: new Date().toISOString(),
-            type: 'error'
-          })
-          
-          throw new Error(`${errorMessage}\n\nDetails: ${errorDetails}`)
-        }
-        
-        logger.logApiCall({
-          endpoint,
-          method: options.method || 'GET',
-          status: response.status,
-          duration,
-          timestamp: new Date().toISOString(),
-          type: 'success'
-        })
-        
-        return data
-      } else {
-        // Handle non-JSON responses, like HTML error pages
-        const text = await response.text()
-        if (!response.ok) {
-          logger.logApiCall({
-            endpoint,
-            method: options.method || 'GET',
-            status: response.status,
-            error: `API request failed with status ${response.status}. Response was not JSON.`,
-            duration,
-            timestamp: new Date().toISOString(),
-            type: 'error'
-          })
-          throw new Error(`API request failed with status ${response.status}. Response was not JSON.`)
-        }
-        
-        logger.logApiCall({
-          endpoint,
-          method: options.method || 'GET',
-          status: response.status,
-          duration,
-          timestamp: new Date().toISOString(),
-          type: 'success'
-        })
-        
-        return text
-      }
+      if (!response.ok) throw new Error(await readComputeError(response))
+      const data = options.isDownload ? await response.blob() : await response.json()
+      logger.logApiCall({
+        endpoint,
+        method: options.method || 'GET',
+        status: response.status,
+        duration,
+        timestamp: new Date().toISOString(),
+        type: 'success'
+      })
+      return data
     } catch (error) {
+      const message = computeErrorMessage(error, "Could not reach ModelBench. Check your connection and try again.")
       const duration = Date.now() - startTime
       
       // Log the error
       logger.logApiCall({
         endpoint,
         method: options.method || 'GET',
-        error: String(error),
+        error: message,
         duration,
         timestamp: new Date().toISOString(),
         type: 'error'
@@ -467,10 +399,10 @@ export default function ModelBenchPage() {
       
       // Avoid showing modal for polling errors if they are handled elsewhere
       if (!options.isPolling) {
-        showErrorModal('API Request Failed', String(error))
+        showErrorModal('ModelBench request failed', message)
       }
       console.error(`API call to ${endpoint} failed:`, error)
-      throw error
+      throw new Error(message)
     }
   }
 
@@ -733,7 +665,7 @@ export default function ModelBenchPage() {
             await apiCall("/api/training/update-session-data", {
               method: "POST",
               headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({ type: "training", results: result.result }),
+              body: JSON.stringify({ type: "training", task_id: taskId }),
             })
           } catch (error) {
             console.error("Failed to update session data:", error)
@@ -893,7 +825,7 @@ export default function ModelBenchPage() {
             await apiCall("/api/training/update-session-data", {
               method: "POST",
               headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({ type: 'tuning', results: result.result })
+              body: JSON.stringify({ type: 'tuning', task_id: taskId })
             })
           } catch (error) {
             console.error('Failed to update session data:', error)
@@ -975,7 +907,6 @@ export default function ModelBenchPage() {
       })
       
       updateTuningStatus(modelName, 'error')
-      showErrorModal("Tuning Error", `Failed to start tuning for ${modelName}`)
     }
   }
 
@@ -1007,7 +938,7 @@ export default function ModelBenchPage() {
             await apiCall("/api/training/update-session-data", {
               method: "POST",
               headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({ type: 'tuning', results: { [modelName]: result.result } })
+              body: JSON.stringify({ type: 'tuning', task_id: taskId })
             })
           } catch (error) {
             console.error('Failed to update session data:', error)
@@ -1024,7 +955,7 @@ export default function ModelBenchPage() {
         }
       } catch (error) {
         updateTuningStatus(modelName, 'error')
-        showErrorModal("Polling Error", `Failed to check tuning status for ${modelName}`)
+        showErrorModal("Polling Error", computeErrorMessage(error, `Failed to check tuning status for ${modelName}.`))
       }
     }
     poll()
@@ -1940,9 +1871,10 @@ export default function ModelBenchPage() {
   const fetchModelsAndParams = useCallback(async () => {
     try {
       const response = await fetch("/api/training/models-and-params")
-      const result = await response.json().catch(() => null)
-      if (!response.ok || !result || !Array.isArray(result.models) || !result.hyperparameters) {
-        throw new Error(result?.error || `Model catalog request failed (${response.status})`)
+      if (!response.ok) throw new Error(await readComputeError(response))
+      const result = await response.json()
+      if (!Array.isArray(result?.models) || !result.hyperparameters) {
+        throw new Error("ModelBench returned an invalid model catalog.")
       }
       updateMultipleState({
         availableModels: result.models,
@@ -1966,7 +1898,7 @@ export default function ModelBenchPage() {
         hyperparameters: {},
         modelConfigs: {},
       })
-      setStatus("Model catalog unavailable", "red")
+      setStatus(computeErrorMessage(error, "Could not reach the ModelBench model catalog."), "red")
     }
   }, [setStatus, updateMultipleState, updateState])
 
@@ -3142,19 +3074,23 @@ export default function ModelBenchPage() {
                                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                                   {Object.entries(hyperparameters[model]).map(([param, config]: [string, any]) => (
                                     <div key={param} className="space-y-2">
-                                      <label className="block text-sm font-medium text-foreground/80">
+                                      <label
+                                        htmlFor={`hyperparameter-${model}-${param}`}
+                                        className="block text-sm font-medium text-foreground/80"
+                                      >
                                         {param.replace(/_/g, ' ').replace(/\b\w/g, l => l.toUpperCase())}
                                       </label>
-                                      {config.type === 'slider' ? (
+                                      {config.type === 'slider' || config.type === 'log_slider' ? (
                                         <div>
                                           <input
+                                            id={`hyperparameter-${model}-${param}`}
                                             type="range"
                                             min={config.min}
                                             max={config.max}
-                                            step={config.step || 1}
-                                            value={modelConfigs[model]?.hyperparameters?.[param] || config.default}
+                                            step={config.step ?? 1}
+                                            value={modelConfigs[model]?.hyperparameters?.[param] ?? config.default}
                                             onChange={(e) => {
-                                              const value = config.step && config.step < 1 ? parseFloat(e.target.value) : parseInt(e.target.value)
+                                              const value = e.currentTarget.valueAsNumber
                                               updateState('modelConfigs', {
                                                 ...modelConfigs,
                                                 [model]: {
@@ -3169,11 +3105,12 @@ export default function ModelBenchPage() {
                                             className="w-full h-2 bg-secondary rounded-lg appearance-none cursor-pointer"
                                           />
                                           <div className="text-center text-sm text-muted-foreground mt-1">
-                                            {modelConfigs[model]?.hyperparameters?.[param] || config.default}
+                                            {modelConfigs[model]?.hyperparameters?.[param] ?? config.default}
                                           </div>
                                         </div>
                                       ) : config.type === 'select' ? (
                                         <select
+                                          id={`hyperparameter-${model}-${param}`}
                                           value={modelConfigs[model]?.hyperparameters?.[param] || config.default}
                                           onChange={(e) => {
                             updateState('modelConfigs', {
@@ -3197,6 +3134,7 @@ export default function ModelBenchPage() {
                                         <label className="flex items-center space-x-2 cursor-pointer">
                                           <div className="relative">
                                             <input
+                                              id={`hyperparameter-${model}-${param}`}
                                               type="checkbox"
                                               checked={modelConfigs[model]?.hyperparameters?.[param] || config.default}
                                               onChange={(e) => {
@@ -3227,6 +3165,7 @@ export default function ModelBenchPage() {
                                         </label>
                                       ) : (
                                         <input
+                                          id={`hyperparameter-${model}-${param}`}
                                           type={config.type === 'float' ? 'number' : 'text'}
                                           step={config.type === 'float' ? '0.01' : undefined}
                                           value={modelConfigs[model]?.hyperparameters?.[param] || config.default}

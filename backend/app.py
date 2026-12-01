@@ -331,6 +331,7 @@ MAX_TRAINING_UPLOAD_ROWS = int(os.environ.get('QSARIFY_MAX_TRAINING_UPLOAD_ROWS'
 MAX_TRAINING_UPLOAD_COLUMNS = int(os.environ.get('QSARIFY_MAX_TRAINING_UPLOAD_COLUMNS', '500'))
 MAX_PREDICTION_BATCH = int(os.environ.get('MAX_PREDICTION_BATCH', '500'))
 MAX_PREDICTION_SMILES_LENGTH = int(os.environ.get('MAX_PREDICTION_SMILES_LENGTH', '10000'))
+MAX_ANONYMOUS_FEATURE_CELLS = 25_000_000
 # User-supplied pickle/joblib deserialization is never permitted in the Flask
 # web process. Workspace V2 will route these files to an isolated worker after
 # checksum and size validation.
@@ -350,12 +351,76 @@ CORS(app, origins=_allowed_origins, supports_credentials=True)
 # --- Rate Limiting ---
 from flask_limiter import Limiter
 from flask_limiter.util import get_remote_address
+from ipaddress import ip_address
+
+CORE_SESSION_ENDPOINTS = frozenset({
+    "reset_session", "upload_files", "process_data", "train_model", "tune_hyperparameters",
+    "get_task_status", "update_session_data", "get_models_and_params", "get_status",
+    "api_reset_session", "api_upload_files", "api_process_data",
+    "api_get_task_status", "api_update_session_data",
+    "api_get_models_and_params", "download_model", "download_tuned_model",
+    "download_base_report", "download_tuning_report",
+})
+CORE_PUBLIC_ENDPOINTS = CORE_SESSION_ENDPOINTS | {"get_chembl_data_stream", "predict"}
+
+
+def _is_signed_in():
+    return bool(getattr(request, "user", None))
+
+
+def _core_rate_limit_key():
+    if request.endpoint not in CORE_PUBLIC_ENDPOINTS:
+        return get_remote_address()
+    user = getattr(request, "user", None)
+    if user and user.get("sub"):
+        return "account:" + str(user["sub"])
+    remote = get_remote_address()
+    # The application proxy connects over loopback. Accept its dedicated
+    # header only from there, and normalize the address before hashing.
+    if remote in {"127.0.0.1", "::1"}:
+        forwarded = request.headers.get("X-QSARify-Client-IP")
+        if forwarded:
+            try:
+                remote = ip_address(forwarded).compressed
+            except ValueError:
+                pass
+    day = datetime.now(timezone.utc).date().isoformat()
+    digest = hmac.new(app.secret_key.encode("utf-8"), f"{remote}:{day}".encode("utf-8"), hashlib.sha256)
+    return "anonymous:" + digest.hexdigest()
+
+
+def _configured_rate(name, default, unit):
+    count = int(os.environ.get(f"QSARIFY_ANON_{name}", default))
+    if count < 1:
+        raise ValueError(f"QSARIFY_ANON_{name} must be a positive integer.")
+    return f"{count} per {unit}"
+
+
+CORE_ANONYMOUS_LIMITS = {
+    "collection": ";".join([
+        _configured_rate("COLLECTION_PER_HOUR", 30, "hour"),
+        _configured_rate("COLLECTION_PER_DAY", 200, "day"),
+    ]),
+    "prediction": ";".join([
+        _configured_rate("PREDICT_PER_MINUTE", 120, "minute"),
+        _configured_rate("PREDICT_PER_DAY", 5000, "day"),
+    ]),
+    "batch": _configured_rate("PREDICT_BATCH_PER_HOUR", 30, "hour"),
+    "training": ";".join([
+        _configured_rate("MODELBENCH_RUNS_PER_HOUR", 20, "hour"),
+        _configured_rate("MODELBENCH_RUNS_PER_DAY", 100, "day"),
+    ]),
+}
+
+
+def _prediction_is_batch():
+    return isinstance(request.get_json(silent=True), list)
 
 limiter = Limiter(
-    get_remote_address,
-    app=app,
+    _core_rate_limit_key,
     default_limits=["100 per minute"],
     storage_uri="memory://",
+    headers_enabled=True,
 )
 
 # --- JWT Authentication Middleware ---
@@ -641,13 +706,17 @@ def check_auth():
     if request.path.startswith("/static/"):
         return
 
+    auth_header = request.headers.get("Authorization", "")
+    if request.endpoint in CORE_PUBLIC_ENDPOINTS and not auth_header:
+        request.user = None
+        return
+
     # If neither JWKS nor JWT secret configured, skip auth in dev
     if not SUPABASE_URL and not SUPABASE_JWT_SECRET:
         if FLASK_ENV == "production":
             return jsonify({"error": "Server authentication not configured"}), 500
         return  # dev mode — allow unauthenticated access
 
-    auth_header = request.headers.get("Authorization", "")
     if request.path in {"/api/target-intelligence/search", "/api/target-intelligence/chat"} and not auth_header and _target_intelligence_is_public():
         request.user = None
         return
@@ -674,7 +743,26 @@ def check_auth():
     except pyjwt.InvalidTokenError:
         return jsonify({"error": "Invalid token"}), 401
 
-# Apply stricter rate limits to heavy endpoints
+
+@app.before_request
+def isolate_modelbench_session():
+    if request.endpoint not in CORE_SESSION_ENDPOINTS or request.method == "OPTIONS":
+        return
+    owner = session.get(TASK_OWNER_SESSION_KEY, "")
+    if _is_signed_in():
+        subject = request.user.get("sub")
+        if owner and owner != "user-" + hashlib.sha256(str(subject).encode("utf-8")).hexdigest():
+            session.clear()
+        _get_task_owner_id()
+    elif session and (not isinstance(owner, str) or len(owner) < 32 or owner.startswith("user-")):
+        session.clear()
+        # Flask recreates the session on the next successful upload.
+
+
+# Rate-limit exemptions and account keys depend on the verified JWT.
+limiter.init_app(app)
+
+
 @app.after_request
 def add_security_headers(response):
     """Add security headers to every response."""
@@ -769,7 +857,7 @@ def log_request_info():
     """Log detailed request information before every request."""
     # Log API calls with more detail
     if request.path.startswith('/api/'):
-        app_logger.info(f"API Request: {request.method} {request.path} from {request.remote_addr}")
+        app_logger.info("API Request: %s %s", request.method, request.path)
         if request.method in ['POST', 'PUT', 'PATCH'] and request.is_json:
             try:
                 # Keep field names for diagnostics, never values: JSON may
@@ -785,7 +873,7 @@ def log_request_info():
             except Exception as e:
                 app_logger.debug(f"Could not log request body: {e}")
     else:
-        werkzeug_logger.info(f"Request: {request.method} {request.path} from {request.remote_addr}")
+        werkzeug_logger.info("Request: %s %s", request.method, request.path)
 
 @app.after_request
 def log_response_info(response):
@@ -1098,7 +1186,11 @@ def execute_analysis_stream(uniprot_id, activity_type, threshold):
         yield f"data: {json.dumps(final_payload)}\n\n"
 
     except Exception as e:
-        yield stream_log("error", str(e))
+        app_logger.warning("ChEMBL collection failed for %s: %s", uniprot_id, e)
+        if isinstance(e, ValueError):
+            yield stream_log("error", str(e))
+        else:
+            yield stream_log("error", "ChEMBL collection failed. Please try again.")
 
 # --- Prediction Model Functions ---
 
@@ -2205,6 +2297,8 @@ def index_AD():
     return render_template('ADPredictModel.html')
     
 @app.route('/api/chembl-data-stream', methods=['GET'])
+@limiter.limit(lambda: CORE_ANONYMOUS_LIMITS["collection"], exempt_when=_is_signed_in)
+@limiter.limit("100 per minute", exempt_when=lambda: not _is_signed_in())
 def get_chembl_data_stream():
     """API endpoint that streams the ChEMBL data processing pipeline."""
     uniprot_id = request.args.get('uniprot_id', 'P43490').strip().upper()
@@ -2255,15 +2349,16 @@ def target_intelligence_search():
     if not isinstance(reference_inputs, list) or any(not isinstance(value, str) for value in reference_inputs):
         return _target_intelligence_error("reference_inputs must be a list of strings.", 400, "invalid_request")
 
+    upload_ids = data.get("upload_ids") or []
+    if upload_ids and not _is_signed_in():
+        return _target_intelligence_error("Sign in to use private literature uploads.", 401, "auth_required")
+
     try:
         quota_response = _target_intelligence_quota_response("analysis_started", request)
         if quota_response is not None:
             return quota_response
         if not request.environ.get("_ti_quota_consumed"):
             _record_target_intelligence_usage("analysis_started", request, {})
-        upload_ids = data.get("upload_ids") or []
-        if upload_ids and not getattr(request, "user", None):
-            return _target_intelligence_error("Authentication is required to use private literature uploads.", 401, "auth_required")
         upload_sources = []
         upload_errors: list[dict[str, str]] = []
         if upload_ids:
@@ -2875,7 +2970,11 @@ def target_intelligence_collection_job_execute():
         return _target_intelligence_error("Unable to start collection job.", 502, "worker_unavailable")
 
 @app.route('/predict', methods=['POST'])
-@limiter.limit("30 per minute")
+@app.route('/api/predict', methods=['POST'])
+@limiter.limit(lambda: CORE_ANONYMOUS_LIMITS["prediction"], exempt_when=lambda: _is_signed_in() or _prediction_is_batch())
+@limiter.limit(lambda: CORE_ANONYMOUS_LIMITS["batch"], exempt_when=lambda: _is_signed_in() or not _prediction_is_batch())
+@limiter.limit("240 per minute", exempt_when=lambda: not _is_signed_in() or _prediction_is_batch())
+@limiter.limit("30 per minute", exempt_when=lambda: not _is_signed_in() or not _prediction_is_batch())
 def predict():
     """Handles both single and batch compound predictions using the built-in model."""
     try:
@@ -2952,7 +3051,7 @@ def predict():
 
     except Exception as e:
         app_logger.error(f"500 Error at /predict: {e}")
-        return jsonify({'error': str(e)}), 500
+        return jsonify({'error': 'Prediction failed. Please try again.'}), 500
 
 # --- Model Playground Routes (from ModelPlayground.py) ---
 
@@ -3165,6 +3264,7 @@ def upload_files():
                 "head": df.head(10).to_html(classes='table-auto w-full text-left text-xs', border=0, table_id=None)
             }
 
+        _get_task_owner_id()
         # Store only file references in session, not the actual data
         session['uploaded_files'] = file_info
         session['status'] = 'data_uploaded'
@@ -3177,6 +3277,13 @@ def upload_files():
         })
     except Exception as e:
         return jsonify({"error": f"Failed to process files: {str(e)}"}), 500
+
+def _enabled_feature_options(params, option, legacy_options):
+    value = params.get(option)
+    if isinstance(value, dict):
+        return value if value.get('enabled', True) else None
+    return params.get(legacy_options, {}) if value else None
+
 
 @app.route('/process-data', methods=['POST'])
 def process_data():
@@ -3208,100 +3315,76 @@ def process_data():
         df['mol'] = df['smiles'].apply(Chem.MolFromSmiles)
         df.dropna(subset=['mol'], inplace=True)
 
+        anonymous = not _is_signed_in()
+        feature_width = 0
+
+        one_hot_column = params.get('one_hot_column')
+        use_one_hot = params.get('use_one_hot') and one_hot_column in df.columns
+        drop_first = bool(params.get('one_hot_drop_first'))
+        if anonymous and use_one_hot:
+            categories = df[one_hot_column].nunique(dropna=False)
+            feature_width += max(0, categories - int(drop_first))
+
+        fp_params = _enabled_feature_options(params, 'use_fingerprints', 'fingerprints')
+        if fp_params is not None:
+            radius = int(fp_params.get('radius', 3))
+            bits = int(fp_params.get('nbits', 2048))
+            if anonymous and (not 1 <= radius <= 8 or not 1 <= bits <= 4096):
+                return jsonify({"error": "Fingerprint settings exceed session limits. Use a radius or path from 1 to 8 and from 1 to 4096 bits."}), 413
+            feature_width += bits
+
+        physchem_params = _enabled_feature_options(params, 'use_physchem', 'physchem')
+        descriptor_names = []
+        if physchem_params is not None:
+            descriptor_names = [
+                name.strip()
+                for name in (physchem_params.get('descriptors') or [])
+                if isinstance(name, str) and name.strip()
+            ] or ["MolWt", "MolLogP", "NumHDonors", "NumHAcceptors", "TPSA"]
+            if anonymous and len(descriptor_names) > MAX_TRAINING_UPLOAD_COLUMNS:
+                return jsonify({"error": "Descriptor settings exceed session limits. Select fewer descriptors."}), 413
+            feature_width += len(descriptor_names)
+
+        if anonymous and len(df) * feature_width > MAX_ANONYMOUS_FEATURE_CELLS:
+            return jsonify({"error": "The combined features would create too many values. Use fewer rows or features."}), 413
+
         feature_dfs, original_indices = [], df.index
 
-        if params.get('use_one_hot') and params.get('one_hot_column') in df.columns:
-            col = params.get('one_hot_column')
-            encoder = OneHotEncoder(handle_unknown='ignore', sparse_output=False, drop='first' if params.get('one_hot_drop_first') else None)
-            encoded_df = pd.DataFrame(encoder.fit_transform(df[[col]]), index=original_indices, columns=encoder.get_feature_names_out())
+        if use_one_hot:
+            encoder = OneHotEncoder(handle_unknown='ignore', sparse_output=False, drop='first' if drop_first else None)
+            encoded_df = pd.DataFrame(
+                encoder.fit_transform(df[[one_hot_column]]),
+                index=original_indices,
+                columns=encoder.get_feature_names_out(),
+            )
             feature_dfs.append(encoded_df)
 
-        # Handle fingerprints - support both old and new parameter structures
-        use_fingerprints = params.get('use_fingerprints')
-        if use_fingerprints:
-            # Check if use_fingerprints is a boolean (old structure) or object (new structure)
-            if isinstance(use_fingerprints, dict):
-                # New structure: use_fingerprints contains all parameters
-                fp_params = use_fingerprints
-                enabled = fp_params.get('enabled', True)
-            else:
-                # Old structure: use_fingerprints is boolean, parameters in separate 'fingerprints' object
-                fp_params = params.get('fingerprints', {})
-                enabled = bool(use_fingerprints)
-            
-            if enabled:
-                fp_list = df['mol'].apply(get_fingerprints, fp_type=fp_params.get('type', 'Morgan'), radius=int(fp_params.get('radius', 3)), nBits=int(fp_params.get('nbits', 2048)))
-                
-                # Filter out None values and create fingerprint DataFrame
-                valid_fps = []
-                valid_indices = []
-                for idx, fp in zip(original_indices, fp_list):
-                    if fp is not None:
-                        valid_fps.append(list(fp))
-                        valid_indices.append(idx)
-                    else:
-                        app_logger.warning("Fingerprint generation failed for one uploaded row")
-                
-                if valid_fps:
-                    fp_df = pd.DataFrame(valid_fps, index=valid_indices, columns=[f"fp_{i}" for i in range(int(fp_params.get('nbits', 2048)))])
-                    # Reindex to match original indices, filling missing values with 0
-                    fp_df = fp_df.reindex(original_indices, fill_value=0)
-                    feature_dfs.append(fp_df)
-                else:
-                    app_logger.warning("No valid fingerprints were generated; skipping that feature block")
+        if fp_params is not None:
+            fp_list = df['mol'].apply(get_fingerprints, fp_type=fp_params.get('type', 'Morgan'), radius=radius, nBits=bits)
 
-        # Handle physicochemical descriptors - support both old and new parameter structures
-        use_physchem = params.get('use_physchem')
-        if use_physchem:
-            # Check if use_physchem is a boolean (old structure) or object (new structure)
-            if isinstance(use_physchem, dict):
-                # New structure: use_physchem contains all parameters
-                physchem_params = use_physchem
-                enabled = physchem_params.get('enabled', True)
-            else:
-                # Old structure: use_physchem is boolean, parameters in separate 'physchem' object
-                physchem_params = params.get('physchem', {})
-                enabled = bool(use_physchem)
-            
-            if enabled:
-                desc_names = physchem_params.get('descriptors', [])
-                app_logger.debug(
-                    "Physicochemical descriptor block requested; descriptor_count=%d",
-                    len(desc_names) if isinstance(desc_names, list) else 0,
-                )
-                
-                # Check if descriptors list is empty or contains only empty strings
-                if desc_names and len(desc_names) > 0 and any(desc.strip() for desc in desc_names if isinstance(desc, str)):
-                    # Filter out empty strings from descriptor names
-                    valid_desc_names = [desc.strip() for desc in desc_names if isinstance(desc, str) and desc.strip()]
-                    if valid_desc_names:
-                        try:
-                            desc_results = df['mol'].apply(calculate_descriptors, descriptor_names=valid_desc_names).tolist()
-                            desc_df = pd.DataFrame(desc_results, index=original_indices, columns=valid_desc_names)
-                            feature_dfs.append(desc_df)
-                        except Exception as e:
-                            app_logger.exception("Error creating physicochemical descriptor features")
-                            return jsonify({"error": f"Error processing physicochemical descriptors: {str(e)}"}), 400
-                    else:
-                        # If all descriptors are empty strings, use default ones
-                        default_descriptors = ["MolWt", "MolLogP", "NumHDonors", "NumHAcceptors", "TPSA"]
-                        try:
-                            desc_results = df['mol'].apply(calculate_descriptors, descriptor_names=default_descriptors).tolist()
-                            desc_df = pd.DataFrame(desc_results, index=original_indices, columns=default_descriptors)
-                            feature_dfs.append(desc_df)
-                        except Exception as e:
-                            app_logger.exception("Error creating default physicochemical features")
-                            return jsonify({"error": f"Error processing default physicochemical descriptors: {str(e)}"}), 400
+            valid_fps = []
+            valid_indices = []
+            for idx, fp in zip(original_indices, fp_list):
+                if fp is not None:
+                    valid_fps.append(list(fp))
+                    valid_indices.append(idx)
                 else:
-                    # If physicochemical descriptors are enabled but no descriptors are selected, use default ones
-                    default_descriptors = ["MolWt", "MolLogP", "NumHDonors", "NumHAcceptors", "TPSA"]
-                    try:
-                        desc_results = df['mol'].apply(calculate_descriptors, descriptor_names=default_descriptors).tolist()
-                        desc_df = pd.DataFrame(desc_results, index=original_indices, columns=default_descriptors)
-                        feature_dfs.append(desc_df)
-                    except Exception as e:
-                        app_logger.exception("Error creating default physicochemical features")
-                        return jsonify({"error": f"Error processing physicochemical descriptors (no selection): {str(e)}"}), 400
+                    app_logger.warning("Fingerprint generation failed for one uploaded row")
+
+            if valid_fps:
+                fp_df = pd.DataFrame(valid_fps, index=valid_indices, columns=[f"fp_{i}" for i in range(bits)])
+                feature_dfs.append(fp_df.reindex(original_indices, fill_value=0))
+            else:
+                app_logger.warning("No valid fingerprints were generated; skipping that feature block")
+
+        if descriptor_names:
+            try:
+                desc_results = df['mol'].apply(calculate_descriptors, descriptor_names=descriptor_names).tolist()
+                desc_df = pd.DataFrame(desc_results, index=original_indices, columns=descriptor_names)
+                feature_dfs.append(desc_df)
+            except Exception as e:
+                app_logger.exception("Error creating physicochemical descriptor features")
+                return jsonify({"error": f"Error processing physicochemical descriptors: {str(e)}"}), 400
 
         if not feature_dfs:
             return jsonify({"error": "No features were generated."}), 400
@@ -3558,8 +3641,41 @@ def run_tuning_task(task_id, session_data, params):
         tasks.update(task_id, status='error', error=str(e))
 
 
+def _validate_anonymous_training_options(params):
+    """Bound anonymous model parameters to the controls in the model catalog."""
+    options = get_hyperparameters()
+    names = params.get("model_names")
+    hyperparameters = params.get("hyperparameters", {})
+    if not isinstance(names, list) or not names or len(names) > len(options) or not isinstance(hyperparameters, dict):
+        return "Select one or more supported training models."
+    if any(not isinstance(name, str) or name not in options for name in names) or len(set(names)) != len(names):
+        return "Each training model must be supported and selected only once."
+
+    for name in names:
+        settings = hyperparameters.get(name, {})
+        if not isinstance(settings, dict) or not settings.keys() <= options[name].keys():
+            return f"Use the supported hyperparameters for {name}."
+        for field, value in settings.items():
+            definition = options[name][field]
+            field_type = definition["type"]
+            if field_type in {"slider", "log_slider"}:
+                valid = type(value) in {int, float} and definition["min"] <= value <= definition["max"]
+            elif field_type == "select":
+                valid = value in definition["options"]
+            elif field_type == "checkbox":
+                valid = isinstance(value, bool)
+            else:  # hidden_layer_sizes is the catalog's free-text setting.
+                layers = value.split(",") if isinstance(value, str) else []
+                valid = 1 <= len(layers) <= 3 and all(re.fullmatch(r"\s*[0-9]{1,3}\s*", size) and 1 <= int(size) <= 512 for size in layers)
+            if not valid:
+                return f"Choose a supported value for {name} parameter {field}."
+    return None
+
+
 @app.route('/train', methods=['POST'])
-@limiter.limit("10 per minute")
+@app.route('/api/training/train', methods=['POST'])
+@limiter.shared_limit(lambda: CORE_ANONYMOUS_LIMITS["training"], "modelbench-runs", exempt_when=_is_signed_in)
+@limiter.limit("10 per minute", exempt_when=lambda: not _is_signed_in())
 def train_model():
     """
     Starts a background task for model training and returns a task ID.
@@ -3574,11 +3690,16 @@ def train_model():
     processed_data = _get_owned_processed_data(data_id)
     if not processed_data:
         return jsonify({"error": "No processed data found. Please process data first."}), 400
+    if not _is_signed_in():
+        options_error = _validate_anonymous_training_options(params)
+        if options_error:
+            return jsonify({"error": options_error}), 400
+        params.setdefault("hyperparameters", {})
     
     owner_id = _get_task_owner_id()
     session_data_copy = {'processed_data': processed_data, 'owner_id': owner_id}
     task_id = str(uuid.uuid4())
-    tasks[task_id] = {'status': 'pending', 'owner_id': owner_id}
+    tasks[task_id] = {'status': 'pending', 'owner_id': owner_id, 'kind': 'training'}
     
     try:
         executor.submit(run_training_task, task_id, session_data_copy, params)
@@ -3588,7 +3709,9 @@ def train_model():
         return jsonify({'error': f'Failed to start training task: {str(e)}', 'task_id': task_id}), 500
 
 @app.route('/tune-hyperparameters', methods=['POST'])
-@limiter.limit("5 per minute")
+@app.route('/api/training/tune-hyperparameters', methods=['POST'])
+@limiter.shared_limit(lambda: CORE_ANONYMOUS_LIMITS["training"], "modelbench-runs", exempt_when=_is_signed_in)
+@limiter.limit("5 per minute", exempt_when=lambda: not _is_signed_in())
 def tune_hyperparameters():
     """
     Starts a background task for hyperparameter tuning and returns a task ID.
@@ -3602,7 +3725,7 @@ def tune_hyperparameters():
     owner_id = _get_task_owner_id()
     session_data_copy = {'processed_data': processed_data, 'owner_id': owner_id}
     task_id = str(uuid.uuid4())
-    tasks[task_id] = {'status': 'pending', 'owner_id': owner_id}
+    tasks[task_id] = {'status': 'pending', 'owner_id': owner_id, 'kind': 'tuning'}
     
     try:
         executor.submit(run_tuning_task, task_id, session_data_copy, params)
@@ -3618,10 +3741,10 @@ def get_task_status(task_id):
     """
     task = tasks.get(task_id)
     if not task or task.get('owner_id') != _get_task_owner_id():
-        return jsonify({'status': 'not_found'}), 404
+        return jsonify({'status': 'not_found', 'error': 'Training task was not found in this session.'}), 404
     
     # Use the custom JSON encoder to handle numpy types in the response
-    public_task = {key: value for key, value in task.items() if key != 'owner_id'}
+    public_task = {key: value for key, value in task.items() if key not in {'owner_id', 'kind'}}
     return Response(json.dumps(public_task, cls=NumpyJSONEncoder), mimetype='application/json')
 
 @app.route('/update-session-data', methods=['POST'])
@@ -3630,9 +3753,19 @@ def update_session_data():
     Allows the frontend to update the session after a task is complete.
     This is a safer way to handle session updates from async tasks.
     """
-    data = request.json
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        return jsonify({"error": "Request body must contain a JSON object."}), 400
     data_type = data.get('type')
     results = data.get('results')
+    if "task_id" in data or not _is_signed_in():
+        task_id = data.get("task_id")
+        task = tasks.get(task_id) if isinstance(task_id, str) else None
+        if not task or task.get("owner_id") != _get_task_owner_id() or task.get("status") != "complete":
+            return jsonify({"error": "Completed task was not found in this session."}), 404
+        if data_type != task.get("kind"):
+            return jsonify({"error": "The task does not match the requested report type."}), 400
+        results = task["result"]
 
     if data_type == 'training':
         session['report_data'] = results
@@ -3667,22 +3800,10 @@ def api_get_models_and_params():
     """Next.js compatible endpoint for getting models and parameters"""
     return get_models_and_params()
 
-@app.route('/api/training/train', methods=['POST'])
-@limiter.limit("10 per minute")
-def api_train_model():
-    """Next.js compatible endpoint for training models"""
-    return train_model()
-
 @app.route('/api/training/task-status/<task_id>', methods=['GET'])
 def api_get_task_status(task_id):
     """Next.js compatible endpoint for getting task status"""
     return get_task_status(task_id)
-
-@app.route('/api/training/tune-hyperparameters', methods=['POST'])
-@limiter.limit("5 per minute")
-def api_tune_hyperparameters():
-    """Next.js compatible endpoint for hyperparameter tuning"""
-    return tune_hyperparameters()
 
 @app.route('/api/training/upload', methods=['POST'])
 @limiter.limit("20 per minute")
@@ -3766,6 +3887,12 @@ def download_tuning_report():
 @app.errorhandler(429)
 def rate_limit_exceeded(e):
     """Return JSON for API rate-limit failures instead of Flask HTML."""
+    if request.endpoint in CORE_PUBLIC_ENDPOINTS:
+        return jsonify({
+            "error": "Too many requests for this operation. Try again after the rate limit resets.",
+            "code": "rate_limit_exceeded",
+            "request_id": getattr(g, "request_id", None),
+        }), 429
     if request.path.startswith('/api/'):
         return jsonify({
             "error": "Daily Target Intelligence quota reached. Try again after the limit resets.",
@@ -3784,7 +3911,7 @@ def internal_server_error(e):
 @app.errorhandler(404)
 def page_not_found(e):
     """Custom 404 error handler that returns JSON for API endpoints."""
-    app.logger.warning(f"404 Not Found for URL: {request.url} from IP: {request.remote_addr}")
+    app.logger.warning("404 Not Found for path: %s", request.path)
     
     # Return JSON response for API endpoints
     if request.path.startswith('/api/'):

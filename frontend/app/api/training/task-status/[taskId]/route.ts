@@ -1,36 +1,20 @@
-import { NextRequest, NextResponse } from 'next/server';
-import { getFlaskUrl, getFlaskHeaders, forwardSetCookie } from '@/lib/flask-proxy';
+import { type NextRequest, NextResponse } from "next/server"
+import { flaskJsonResponse, getFlaskHeaders, getFlaskUrl } from "@/lib/flask-proxy"
 
 export async function GET(
   request: NextRequest,
-  { params }: { params: Promise<{ taskId: string }> }
+  { params }: { params: Promise<{ taskId: string }> },
 ) {
   try {
-    const { taskId } = await params;
-    
-    const headers = await getFlaskHeaders(request, 'application/json')
-    const flaskResponse = await fetch(getFlaskUrl(`/task-status/${taskId}`), {
-      method: 'GET',
+    const { taskId } = await params
+    const headers = await getFlaskHeaders(request)
+    const response = await fetch(getFlaskUrl(`/task-status/${encodeURIComponent(taskId)}`), {
       headers,
-    });
-
-    if (!flaskResponse.ok) {
-      return NextResponse.json(
-        { error: 'Failed to get task status' },
-        { status: flaskResponse.status }
-      );
-    }
-
-    const data = await flaskResponse.json();
-    const response = NextResponse.json(data);
-    forwardSetCookie(flaskResponse, response);
-    
-    return response;
+      cache: "no-store",
+    })
+    return flaskJsonResponse(response)
   } catch (error) {
-    console.error('Error getting task status:', error);
-    return NextResponse.json(
-      { error: 'Internal server error' },
-      { status: 500 }
-    );
+    console.error("Error getting task status:", error)
+    return NextResponse.json({ error: "Training status service unavailable." }, { status: 503 })
   }
 }
