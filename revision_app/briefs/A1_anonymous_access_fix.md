@@ -1,0 +1,16 @@
+Follow-up to A1_anonymous_access (report: revision/reports/A1_anonymous_access_REPORT.md). An independent cross-check found the issues below. Fix every item exactly, rerun the affected scripts and checks, and update your report accordingly. Small task: do not start new analyses.
+
+VERDICT: FAIL
+
+1. **Fix the browser-to-Flask training contract.** ModelBench handles `log_slider` through its text-input fallback. Send a numeric value from a control using the catalog’s `min`, `max` and `step`. Keep Flask’s range validation. Add a regression test using the payload produced after a reviewer edits `C`. The existing workflow test leaves that setting untouched. [ModelBench input](<D:/AI Agents/VS Code/Qsarify.com/frontend/app/ModelBench/page.tsx:3166>), [Flask validator](<D:/AI Agents/VS Code/Qsarify.com/backend/app.py:3686>)
+2. **Enforce the feature budget across the complete matrix.** Count the combined one-hot, fingerprint and descriptor widths before allocating the blocks. Cover the case where each block fits individually and their sum exceeds the budget. The expected response is 413. [Feature preparation](<D:/AI Agents/VS Code/Qsarify.com/backend/app.py:3315>), [matrix concatenation](<D:/AI Agents/VS Code/Qsarify.com/backend/app.py:3422>)
+3. **Test Reset through the browser-facing route.** Forward Reset to Flask with the current session cookie and propagate the result. Restrict the middleware exemption to routes that actually reach a Flask limiter. The worker’s Flask reset tests cannot detect the current Next.js acknowledgement or its missing quota. [Reset handler](<D:/AI Agents/VS Code/Qsarify.com/frontend/app/api/training/reset/route.ts:3>), [middleware exemption](<D:/AI Agents/VS Code/Qsarify.com/frontend/lib/supabase/middleware.ts:12>)
+
+**Staging steps for the orchestrator after fixes**
+
+1. In a clean browser session, open a synthetic eligible P22303 Target Intelligence result. Click **Use in Data Collection**, verify P22303 is prefilled, and run IC50 collection at 10,000 nM. Check progress, results and the Study sign-in prompt.
+2. Open `/ADPredict?example=1`. Check for HTTP 308 and `/ADPredictModel?example=1`. Run Donepezil against AChE, then submit `CCO` and `CCN` as a batch. Check each response for a prediction and confidence value.
+3. Upload a synthetic CSV headed `smiles,bioactivity_class` with 20 repetitions of `CCO,Active` and `CCN,Inactive`. Prepare Morgan fingerprints, select Logistic Regression, edit `C`, train, inspect metrics, tune, and download the model and report. A second independent browser session should receive 404 for the task. In the first session, click Reset and verify preparation now requires a fresh upload.
+4. Temporarily set each short-window anonymous quota to one on staging. Verify the second matching operation returns JSON 429 with a positive `Retry-After`, including train followed by tune. Repeat from a second real client IP and a disposable signed-in account. Restore the original settings.
+5. Intercept one request in each core UI with 400, 429, 503 and a network abort. Verify a readable message and cleared loading state. Check signed-out Study saving, private upload, custom-model registration and deployment for sign-in prompts and 401 responses. Clean up any synthetic staging records.
+

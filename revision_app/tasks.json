@@ -40,7 +40,7 @@
   ],
   "network": false,
   "verify": true,
-  "status": "done",
+  "status": "committed",
   "after": "A1_anonymous_access",
   "account": "w08",
   "started": "2026-12-01_0229",
