@@ -132,7 +132,9 @@ def coverage(panel, artifacts):
 def main():
     RDLogger.DisableLog("rdApp.warning")
     paths = {
-        "legacy": BACKEND / "Model/final_tuned_model.pkl",
+        # The served path now holds the promoted refit, so the legacy artefact is read from
+        # the backup preserved before promotion. Both digests are asserted below.
+        "legacy": HERE / "legacy-backup/final_tuned_model.pkl",
         "refit": HERE / "final_tuned_model.pkl",
     }
     compounds = examples()
