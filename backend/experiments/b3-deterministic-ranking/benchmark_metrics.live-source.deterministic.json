@@ -1,0 +1,2417 @@
+{
+  "cases_evaluated": 20,
+  "metrics": {
+    "precision_at_1": 0.35,
+    "precision_at_5": 0.1,
+    "recall_at_10": 0.14583333333333331,
+    "mean_reciprocal_rank": 0.35625,
+    "ndcg_at_10": 0.18790155194944902,
+    "normalization_f1": 0.07780067155067155,
+    "selective_normalization_f1": 0.0,
+    "selective_normalization_coverage": 0.0,
+    "citation_correctness": 0.0806070375948841
+  },
+  "per_case": [
+    {
+      "case_id": "TI-STARTER-001",
+      "ranking": {
+        "at_1": {
+          "k": 1,
+          "predicted_count": 1,
+          "gold_count": 4,
+          "hit_count": 1,
+          "precision_at_k": 1.0,
+          "recall_at_k": 0.25,
+          "reciprocal_rank": 1.0,
+          "ndcg_at_k": 1.0
+        },
+        "at_5": {
+          "k": 5,
+          "predicted_count": 5,
+          "gold_count": 4,
+          "hit_count": 1,
+          "precision_at_k": 0.2,
+          "recall_at_k": 0.25,
+          "reciprocal_rank": 1.0,
+          "ndcg_at_k": 0.3903800499921017
+        },
+        "at_10": {
+          "k": 10,
+          "predicted_count": 10,
+          "gold_count": 4,
+          "hit_count": 1,
+          "precision_at_k": 0.1,
+          "recall_at_k": 0.25,
+          "reciprocal_rank": 1.0,
+          "ndcg_at_k": 0.3903800499921017
+        }
+      },
+      "normalization": {
+        "valid_predicted_count": 10,
+        "gold_count": 4,
+        "true_positive_count": 1,
+        "precision": 0.1,
+        "recall": 0.25,
+        "f1": 0.14285714285714288
+      },
+      "selective_normalization": {
+        "valid_predicted_count": 0,
+        "gold_count": 4,
+        "true_positive_count": 0,
+        "precision": 0.0,
+        "recall": 0.0,
+        "f1": 0.0
+      },
+      "selective_coverage": 0.0,
+      "citations": {
+        "citation_count": 33,
+        "correct_count": 3,
+        "correctness": 0.09090909090909091
+      },
+      "ordered_targets": [
+        {
+          "rank": 1,
+          "uniprot": "P05067",
+          "composite": 79.2,
+          "unique_source_count": 3,
+          "scoring_hits": 3
+        },
+        {
+          "rank": 2,
+          "uniprot": "P10636",
+          "composite": 54.0,
+          "unique_source_count": 0,
+          "scoring_hits": 0
+        },
+        {
+          "rank": 3,
+          "uniprot": "P37840",
+          "composite": 54.0,
+          "unique_source_count": 0,
+          "scoring_hits": 0
+        },
+        {
+          "rank": 4,
+          "uniprot": "P02649",
+          "composite": 52.2,
+          "unique_source_count": 3,
+          "scoring_hits": 3
+        },
+        {
+          "rank": 5,
+          "uniprot": "Q12830",
+          "composite": 49.0,
+          "unique_source_count": 0,
+          "scoring_hits": 0
+        },
+        {
+          "rank": 6,
+          "uniprot": "P03891",
+          "composite": 31.2,
+          "unique_source_count": 0,
+          "scoring_hits": 0
+        },
+        {
+          "rank": 7,
+          "uniprot": "Q8IV08",
+          "composite": 31.05,
+          "unique_source_count": 0,
+          "scoring_hits": 0
+        },
+        {
+          "rank": 8,
+          "uniprot": "P78380",
+          "composite": 27.3,
+          "unique_source_count": 0,
+          "scoring_hits": 0
+        },
+        {
+          "rank": 9,
+          "uniprot": "Q92673",
+          "composite": 27.0,
+          "unique_source_count": 0,
+          "scoring_hits": 0
+        },
+        {
+          "rank": 10,
+          "uniprot": "Q9BXS0",
+          "composite": 27.0,
+          "unique_source_count": 0,
+          "scoring_hits": 0
+        }
+      ]
+    },
+    {
+      "case_id": "TI-STARTER-002",
+      "ranking": {
+        "at_1": {
+          "k": 1,
+          "predicted_count": 1,
+          "gold_count": 3,
+          "hit_count": 1,
+          "precision_at_k": 1.0,
+          "recall_at_k": 0.3333333333333333,
+          "reciprocal_rank": 1.0,
+          "ndcg_at_k": 1.0
+        },
+        "at_5": {
+          "k": 5,
+          "predicted_count": 5,
+          "gold_count": 3,
+          "hit_count": 1,
+          "precision_at_k": 0.2,
+          "recall_at_k": 0.3333333333333333,
+          "reciprocal_rank": 1.0,
+          "ndcg_at_k": 0.46927872602275644
+        },
+        "at_10": {
+          "k": 10,
+          "predicted_count": 10,
+          "gold_count": 3,
+          "hit_count": 1,
+          "precision_at_k": 0.1,
+          "recall_at_k": 0.3333333333333333,
+          "reciprocal_rank": 1.0,
+          "ndcg_at_k": 0.46927872602275644
+        }
+      },
+      "normalization": {
+        "valid_predicted_count": 10,
+        "gold_count": 3,
+        "true_positive_count": 1,
+        "precision": 0.1,
+        "recall": 0.3333333333333333,
+        "f1": 0.15384615384615383
+      },
+      "selective_normalization": {
+        "valid_predicted_count": 0,
+        "gold_count": 3,
+        "true_positive_count": 0,
+        "precision": 0.0,
+        "recall": 0.0,
+        "f1": 0.0
+      },
+      "selective_coverage": 0.0,
+      "citations": {
+        "citation_count": 30,
+        "correct_count": 3,
+        "correctness": 0.1
+      },
+      "ordered_targets": [
+        {
+          "rank": 1,
+          "uniprot": "P05067",
+          "composite": 66.4,
+          "unique_source_count": 1,
+          "scoring_hits": 1
+        },
+        {
+          "rank": 2,
+          "uniprot": "P10636",
+          "composite": 54.0,
+          "unique_source_count": 0,
+          "scoring_hits": 0
+        },
+        {
+          "rank": 3,
+          "uniprot": "P37840",
+          "composite": 54.0,
+          "unique_source_count": 0,
+          "scoring_hits": 0
+        },
+        {
+          "rank": 4,
+          "uniprot": "P02649",
+          "composite": 52.2,
+          "unique_source_count": 3,
+          "scoring_hits": 3
+        },
+        {
+          "rank": 5,
+          "uniprot": "Q12830",
+          "composite": 49.0,
+          "unique_source_count": 0,
+          "scoring_hits": 0
+        },
+        {
+          "rank": 6,
+          "uniprot": "P03891",
+          "composite": 31.2,
+          "unique_source_count": 0,
+          "scoring_hits": 0
+        },
+        {
+          "rank": 7,
+          "uniprot": "Q8IV08",
+          "composite": 31.05,
+          "unique_source_count": 0,
+          "scoring_hits": 0
+        },
+        {
+          "rank": 8,
+          "uniprot": "P78380",
+          "composite": 27.3,
+          "unique_source_count": 0,
+          "scoring_hits": 0
+        },
+        {
+          "rank": 9,
+          "uniprot": "Q92673",
+          "composite": 27.0,
+          "unique_source_count": 0,
+          "scoring_hits": 0
+        },
+        {
+          "rank": 10,
+          "uniprot": "Q9BXS0",
+          "composite": 27.0,
+          "unique_source_count": 0,
+          "scoring_hits": 0
+        }
+      ]
+    },
+    {
+      "case_id": "TI-STARTER-003",
+      "ranking": {
+        "at_1": {
+          "k": 1,
+          "predicted_count": 1,
+          "gold_count": 6,
+          "hit_count": 0,
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.125,
+          "ndcg_at_k": 0.0
+        },
+        "at_5": {
+          "k": 5,
+          "predicted_count": 5,
+          "gold_count": 6,
+          "hit_count": 0,
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.125,
+          "ndcg_at_k": 0.0
+        },
+        "at_10": {
+          "k": 10,
+          "predicted_count": 10,
+          "gold_count": 6,
+          "hit_count": 1,
+          "precision_at_k": 0.1,
+          "recall_at_k": 0.16666666666666666,
+          "reciprocal_rank": 0.125,
+          "ndcg_at_k": 0.09546043308946735
+        }
+      },
+      "normalization": {
+        "valid_predicted_count": 10,
+        "gold_count": 6,
+        "true_positive_count": 1,
+        "precision": 0.1,
+        "recall": 0.16666666666666666,
+        "f1": 0.125
+      },
+      "selective_normalization": {
+        "valid_predicted_count": 0,
+        "gold_count": 6,
+        "true_positive_count": 0,
+        "precision": 0.0,
+        "recall": 0.0,
+        "f1": 0.0
+      },
+      "selective_coverage": 0.0,
+      "citations": {
+        "citation_count": 33,
+        "correct_count": 3,
+        "correctness": 0.09090909090909091
+      },
+      "ordered_targets": [
+        {
+          "rank": 1,
+          "uniprot": "P05067",
+          "composite": 96.4,
+          "unique_source_count": 6,
+          "scoring_hits": 6
+        },
+        {
+          "rank": 2,
+          "uniprot": "P21554",
+          "composite": 54.0,
+          "unique_source_count": 0,
+          "scoring_hits": 0
+        },
+        {
+          "rank": 3,
+          "uniprot": "P03950",
+          "composite": 46.1,
+          "unique_source_count": 2,
+          "scoring_hits": 2
+        },
+        {
+          "rank": 4,
+          "uniprot": "Q15257",
+          "composite": 32.4,
+          "unique_source_count": 0,
+          "scoring_hits": 0
+        },
+        {
+          "rank": 5,
+          "uniprot": "O75165",
+          "composite": 27.3,
+          "unique_source_count": 0,
+          "scoring_hits": 0
+        },
+        {
+          "rank": 6,
+          "uniprot": "P03886",
+          "composite": 27.3,
+          "unique_source_count": 0,
+          "scoring_hits": 0
+        },
+        {
+          "rank": 7,
+          "uniprot": "P78380",
+          "composite": 27.3,
+          "unique_source_count": 0,
+          "scoring_hits": 0
+        },
+        {
+          "rank": 8,
+          "uniprot": "O60260",
+          "composite": 27.0,
+          "unique_source_count": 0,
+          "scoring_hits": 0
+        },
+        {
+          "rank": 9,
+          "uniprot": "P49754",
+          "composite": 27.0,
+          "unique_source_count": 0,
+          "scoring_hits": 0
+        },
+        {
+          "rank": 10,
+          "uniprot": "Q96FE5",
+          "composite": 27.0,
+          "unique_source_count": 0,
+          "scoring_hits": 0
+        }
+      ]
+    },
+    {
+      "case_id": "TI-STARTER-004",
+      "ranking": {
+        "at_1": {
+          "k": 1,
+          "predicted_count": 1,
+          "gold_count": 3,
+          "hit_count": 1,
+          "precision_at_k": 1.0,
+          "recall_at_k": 0.3333333333333333,
+          "reciprocal_rank": 1.0,
+          "ndcg_at_k": 1.0
+        },
+        "at_5": {
+          "k": 5,
+          "predicted_count": 5,
+          "gold_count": 3,
+          "hit_count": 2,
+          "precision_at_k": 0.4,
+          "recall_at_k": 0.6666666666666666,
+          "reciprocal_rank": 1.0,
+          "ndcg_at_k": 0.7653606369886217
+        },
+        "at_10": {
+          "k": 10,
+          "predicted_count": 10,
+          "gold_count": 3,
+          "hit_count": 2,
+          "precision_at_k": 0.2,
+          "recall_at_k": 0.6666666666666666,
+          "reciprocal_rank": 1.0,
+          "ndcg_at_k": 0.7653606369886217
+        }
+      },
+      "normalization": {
+        "valid_predicted_count": 10,
+        "gold_count": 3,
+        "true_positive_count": 2,
+        "precision": 0.2,
+        "recall": 0.6666666666666666,
+        "f1": 0.30769230769230765
+      },
+      "selective_normalization": {
+        "valid_predicted_count": 0,
+        "gold_count": 3,
+        "true_positive_count": 0,
+        "precision": 0.0,
+        "recall": 0.0,
+        "f1": 0.0
+      },
+      "selective_coverage": 0.0,
+      "citations": {
+        "citation_count": 33,
+        "correct_count": 3,
+        "correctness": 0.09090909090909091
+      },
+      "ordered_targets": [
+        {
+          "rank": 1,
+          "uniprot": "Q5S007",
+          "composite": 66.4,
+          "unique_source_count": 1,
+          "scoring_hits": 1
+        },
+        {
+          "rank": 2,
+          "uniprot": "P04062",
+          "composite": 54.0,
+          "unique_source_count": 0,
+          "scoring_hits": 0
+        },
+        {
+          "rank": 3,
+          "uniprot": "P21554",
+          "composite": 54.0,
+          "unique_source_count": 0,
+          "scoring_hits": 0
+        },
+        {
+          "rank": 4,
+          "uniprot": "Q99497",
+          "composite": 47.18,
+          "unique_source_count": 0,
+          "scoring_hits": 0
+        },
+        {
+          "rank": 5,
+          "uniprot": "P07602",
+          "composite": 28.8,
+          "unique_source_count": 0,
+          "scoring_hits": 0
+        },
+        {
+          "rank": 6,
+          "uniprot": "Q9Y6H5",
+          "composite": 28.2,
+          "unique_source_count": 0,
+          "scoring_hits": 0
+        },
+        {
+          "rank": 7,
+          "uniprot": "O60260",
+          "composite": 27.0,
+          "unique_source_count": 0,
+          "scoring_hits": 0
+        },
+        {
+          "rank": 8,
+          "uniprot": "Q13637",
+          "composite": 27.0,
+          "unique_source_count": 0,
+          "scoring_hits": 0
+        },
+        {
+          "rank": 9,
+          "uniprot": "Q9NP95",
+          "composite": 27.0,
+          "unique_source_count": 0,
+          "scoring_hits": 0
+        },
+        {
+          "rank": 10,
+          "uniprot": "Q9Y3I1",
+          "composite": 27.0,
+          "unique_source_count": 0,
+          "scoring_hits": 0
+        }
+      ]
+    },
+    {
+      "case_id": "TI-STARTER-005",
+      "ranking": {
+        "at_1": {
+          "k": 1,
+          "predicted_count": 1,
+          "gold_count": 3,
+          "hit_count": 0,
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "ndcg_at_k": 0.0
+        },
+        "at_5": {
+          "k": 5,
+          "predicted_count": 5,
+          "gold_count": 3,
+          "hit_count": 0,
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "ndcg_at_k": 0.0
+        },
+        "at_10": {
+          "k": 10,
+          "predicted_count": 10,
+          "gold_count": 3,
+          "hit_count": 0,
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "ndcg_at_k": 0.0
+        }
+      },
+      "normalization": {
+        "valid_predicted_count": 10,
+        "gold_count": 3,
+        "true_positive_count": 0,
+        "precision": 0.0,
+        "recall": 0.0,
+        "f1": 0.0
+      },
+      "selective_normalization": {
+        "valid_predicted_count": 0,
+        "gold_count": 3,
+        "true_positive_count": 0,
+        "precision": 0.0,
+        "recall": 0.0,
+        "f1": 0.0
+      },
+      "selective_coverage": 0.0,
+      "citations": {
+        "citation_count": 32,
+        "correct_count": 2,
+        "correctness": 0.0625
+      },
+      "ordered_targets": [
+        {
+          "rank": 1,
+          "uniprot": "P38398",
+          "composite": 54.0,
+          "unique_source_count": 0,
+          "scoring_hits": 0
+        },
+        {
+          "rank": 2,
+          "uniprot": "P15941",
+          "composite": 30.9,
+          "unique_source_count": 0,
+          "scoring_hits": 0
+        },
+        {
+          "rank": 3,
+          "uniprot": "O75363",
+          "composite": 27.0,
+          "unique_source_count": 0,
+          "scoring_hits": 0
+        },
+        {
+          "rank": 4,
+          "uniprot": "O76070",
+          "composite": 27.0,
+          "unique_source_count": 0,
+          "scoring_hits": 0
+        },
+        {
+          "rank": 5,
+          "uniprot": "P51587",
+          "composite": 27.0,
+          "unique_source_count": 0,
+          "scoring_hits": 0
+        },
+        {
+          "rank": 6,
+          "uniprot": "Q4ZG55",
+          "composite": 27.0,
+          "unique_source_count": 0,
+          "scoring_hits": 0
+        },
+        {
+          "rank": 7,
+          "uniprot": "Q5PSV4",
+          "composite": 27.0,
+          "unique_source_count": 0,
+          "scoring_hits": 0
+        },
+        {
+          "rank": 8,
+          "uniprot": "Q96GE6",
+          "composite": 27.0,
+          "unique_source_count": 0,
+          "scoring_hits": 0
+        },
+        {
+          "rank": 9,
+          "uniprot": "Q9HCU9",
+          "composite": 27.0,
+          "unique_source_count": 0,
+          "scoring_hits": 0
+        },
+        {
+          "rank": 10,
+          "uniprot": "Q9UBW5",
+          "composite": 27.0,
+          "unique_source_count": 0,
+          "scoring_hits": 0
+        }
+      ]
+    },
+    {
+      "case_id": "TI-STARTER-006",
+      "ranking": {
+        "at_1": {
+          "k": 1,
+          "predicted_count": 1,
+          "gold_count": 3,
+          "hit_count": 0,
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "ndcg_at_k": 0.0
+        },
+        "at_5": {
+          "k": 5,
+          "predicted_count": 5,
+          "gold_count": 3,
+          "hit_count": 0,
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "ndcg_at_k": 0.0
+        },
+        "at_10": {
+          "k": 10,
+          "predicted_count": 10,
+          "gold_count": 3,
+          "hit_count": 0,
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "ndcg_at_k": 0.0
+        }
+      },
+      "normalization": {
+        "valid_predicted_count": 10,
+        "gold_count": 3,
+        "true_positive_count": 0,
+        "precision": 0.0,
+        "recall": 0.0,
+        "f1": 0.0
+      },
+      "selective_normalization": {
+        "valid_predicted_count": 0,
+        "gold_count": 3,
+        "true_positive_count": 0,
+        "precision": 0.0,
+        "recall": 0.0,
+        "f1": 0.0
+      },
+      "selective_coverage": 0.0,
+      "citations": {
+        "citation_count": 32,
+        "correct_count": 2,
+        "correctness": 0.0625
+      },
+      "ordered_targets": [
+        {
+          "rank": 1,
+          "uniprot": "P38398",
+          "composite": 54.0,
+          "unique_source_count": 0,
+          "scoring_hits": 0
+        },
+        {
+          "rank": 2,
+          "uniprot": "P15941",
+          "composite": 30.9,
+          "unique_source_count": 0,
+          "scoring_hits": 0
+        },
+        {
+          "rank": 3,
+          "uniprot": "O75363",
+          "composite": 27.0,
+          "unique_source_count": 0,
+          "scoring_hits": 0
+        },
+        {
+          "rank": 4,
+          "uniprot": "O76070",
+          "composite": 27.0,
+          "unique_source_count": 0,
+          "scoring_hits": 0
+        },
+        {
+          "rank": 5,
+          "uniprot": "P51587",
+          "composite": 27.0,
+          "unique_source_count": 0,
+          "scoring_hits": 0
+        },
+        {
+          "rank": 6,
+          "uniprot": "Q4ZG55",
+          "composite": 27.0,
+          "unique_source_count": 0,
+          "scoring_hits": 0
+        },
+        {
+          "rank": 7,
+          "uniprot": "Q5PSV4",
+          "composite": 27.0,
+          "unique_source_count": 0,
+          "scoring_hits": 0
+        },
+        {
+          "rank": 8,
+          "uniprot": "Q96GE6",
+          "composite": 27.0,
+          "unique_source_count": 0,
+          "scoring_hits": 0
+        },
+        {
+          "rank": 9,
+          "uniprot": "Q9HCU9",
+          "composite": 27.0,
+          "unique_source_count": 0,
+          "scoring_hits": 0
+        },
+        {
+          "rank": 10,
+          "uniprot": "Q9UBW5",
+          "composite": 27.0,
+          "unique_source_count": 0,
+          "scoring_hits": 0
+        }
+      ]
+    },
+    {
+      "case_id": "TI-STARTER-007",
+      "ranking": {
+        "at_1": {
+          "k": 1,
+          "predicted_count": 1,
+          "gold_count": 4,
+          "hit_count": 1,
+          "precision_at_k": 1.0,
+          "recall_at_k": 0.25,
+          "reciprocal_rank": 1.0,
+          "ndcg_at_k": 1.0
+        },
+        "at_5": {
+          "k": 5,
+          "predicted_count": 5,
+          "gold_count": 4,
+          "hit_count": 1,
+          "precision_at_k": 0.2,
+          "recall_at_k": 0.25,
+          "reciprocal_rank": 1.0,
+          "ndcg_at_k": 0.3903800499921017
+        },
+        "at_10": {
+          "k": 10,
+          "predicted_count": 10,
+          "gold_count": 4,
+          "hit_count": 1,
+          "precision_at_k": 0.1,
+          "recall_at_k": 0.25,
+          "reciprocal_rank": 1.0,
+          "ndcg_at_k": 0.3903800499921017
+        }
+      },
+      "normalization": {
+        "valid_predicted_count": 10,
+        "gold_count": 4,
+        "true_positive_count": 1,
+        "precision": 0.1,
+        "recall": 0.25,
+        "f1": 0.14285714285714288
+      },
+      "selective_normalization": {
+        "valid_predicted_count": 0,
+        "gold_count": 4,
+        "true_positive_count": 0,
+        "precision": 0.0,
+        "recall": 0.0,
+        "f1": 0.0
+      },
+      "selective_coverage": 0.0,
+      "citations": {
+        "citation_count": 33,
+        "correct_count": 3,
+        "correctness": 0.09090909090909091
+      },
+      "ordered_targets": [
+        {
+          "rank": 1,
+          "uniprot": "P01375",
+          "composite": 72.8,
+          "unique_source_count": 2,
+          "scoring_hits": 2
+        },
+        {
+          "rank": 2,
+          "uniprot": "Q96P20",
+          "composite": 66.4,
+          "unique_source_count": 1,
+          "scoring_hits": 1
+        },
+        {
+          "rank": 3,
+          "uniprot": "P54760",
+          "composite": 54.0,
+          "unique_source_count": 0,
+          "scoring_hits": 0
+        },
+        {
+          "rank": 4,
+          "uniprot": "Q9Y2R2",
+          "composite": 53.22,
+          "unique_source_count": 0,
+          "scoring_hits": 0
+        },
+        {
+          "rank": 5,
+          "uniprot": "P01911",
+          "composite": 47.02,
+          "unique_source_count": 0,
+          "scoring_hits": 0
+        },
+        {
+          "rank": 6,
+          "uniprot": "P09429",
+          "composite": 46.72,
+          "unique_source_count": 0,
+          "scoring_hits": 0
+        },
+        {
+          "rank": 7,
+          "uniprot": "P06702",
+          "composite": 45.5,
+          "unique_source_count": 0,
+          "scoring_hits": 0
+        },
+        {
+          "rank": 8,
+          "uniprot": "Q9C000",
+          "composite": 33.3,
+          "unique_source_count": 0,
+          "scoring_hits": 0
+        },
+        {
+          "rank": 9,
+          "uniprot": "Q02223",
+          "composite": 27.0,
+          "unique_source_count": 0,
+          "scoring_hits": 0
+        },
+        {
+          "rank": 10,
+          "uniprot": "Q6DN72",
+          "composite": 27.0,
+          "unique_source_count": 0,
+          "scoring_hits": 0
+        }
+      ]
+    },
+    {
+      "case_id": "TI-STARTER-008",
+      "ranking": {
+        "at_1": {
+          "k": 1,
+          "predicted_count": 1,
+          "gold_count": 3,
+          "hit_count": 0,
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "ndcg_at_k": 0.0
+        },
+        "at_5": {
+          "k": 5,
+          "predicted_count": 5,
+          "gold_count": 3,
+          "hit_count": 0,
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "ndcg_at_k": 0.0
+        },
+        "at_10": {
+          "k": 10,
+          "predicted_count": 10,
+          "gold_count": 3,
+          "hit_count": 0,
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "ndcg_at_k": 0.0
+        }
+      },
+      "normalization": {
+        "valid_predicted_count": 10,
+        "gold_count": 3,
+        "true_positive_count": 0,
+        "precision": 0.0,
+        "recall": 0.0,
+        "f1": 0.0
+      },
+      "selective_normalization": {
+        "valid_predicted_count": 0,
+        "gold_count": 3,
+        "true_positive_count": 0,
+        "precision": 0.0,
+        "recall": 0.0,
+        "f1": 0.0
+      },
+      "selective_coverage": 0.0,
+      "citations": {
+        "citation_count": 28,
+        "correct_count": 3,
+        "correctness": 0.10714285714285714
+      },
+      "ordered_targets": [
+        {
+          "rank": 1,
+          "uniprot": "P01911",
+          "composite": 47.02,
+          "unique_source_count": 0,
+          "scoring_hits": 0
+        },
+        {
+          "rank": 2,
+          "uniprot": "P01374",
+          "composite": 28.5,
+          "unique_source_count": 0,
+          "scoring_hits": 0
+        },
+        {
+          "rank": 3,
+          "uniprot": "P50454",
+          "composite": 27.6,
+          "unique_source_count": 0,
+          "scoring_hits": 0
+        },
+        {
+          "rank": 4,
+          "uniprot": "P01889",
+          "composite": 27.3,
+          "unique_source_count": 0,
+          "scoring_hits": 0
+        },
+        {
+          "rank": 5,
+          "uniprot": "O75339",
+          "composite": 27.0,
+          "unique_source_count": 0,
+          "scoring_hits": 0
+        },
+        {
+          "rank": 6,
+          "uniprot": "Q13568",
+          "composite": 27.0,
+          "unique_source_count": 0,
+          "scoring_hits": 0
+        },
+        {
+          "rank": 7,
+          "uniprot": "Q29980",
+          "composite": 27.0,
+          "unique_source_count": 0,
+          "scoring_hits": 0
+        },
+        {
+          "rank": 8,
+          "uniprot": "Q96GV9",
+          "composite": 27.0,
+          "unique_source_count": 0,
+          "scoring_hits": 0
+        },
+        {
+          "rank": 9,
+          "uniprot": "Q96P31",
+          "composite": 27.0,
+          "unique_source_count": 0,
+          "scoring_hits": 0
+        },
+        {
+          "rank": 10,
+          "uniprot": "Q9NV23",
+          "composite": 27.0,
+          "unique_source_count": 0,
+          "scoring_hits": 0
+        }
+      ]
+    },
+    {
+      "case_id": "TI-STARTER-009",
+      "ranking": {
+        "at_1": {
+          "k": 1,
+          "predicted_count": 1,
+          "gold_count": 8,
+          "hit_count": 1,
+          "precision_at_k": 1.0,
+          "recall_at_k": 0.125,
+          "reciprocal_rank": 1.0,
+          "ndcg_at_k": 1.0
+        },
+        "at_5": {
+          "k": 5,
+          "predicted_count": 5,
+          "gold_count": 8,
+          "hit_count": 2,
+          "precision_at_k": 0.4,
+          "recall_at_k": 0.25,
+          "reciprocal_rank": 1.0,
+          "ndcg_at_k": 0.5531464700081437
+        },
+        "at_10": {
+          "k": 10,
+          "predicted_count": 10,
+          "gold_count": 8,
+          "hit_count": 2,
+          "precision_at_k": 0.2,
+          "recall_at_k": 0.25,
+          "reciprocal_rank": 1.0,
+          "ndcg_at_k": 0.4125317798925535
+        }
+      },
+      "normalization": {
+        "valid_predicted_count": 10,
+        "gold_count": 8,
+        "true_positive_count": 2,
+        "precision": 0.2,
+        "recall": 0.25,
+        "f1": 0.22222222222222224
+      },
+      "selective_normalization": {
+        "valid_predicted_count": 0,
+        "gold_count": 8,
+        "true_positive_count": 0,
+        "precision": 0.0,
+        "recall": 0.0,
+        "f1": 0.0
+      },
+      "selective_coverage": 0.0,
+      "citations": {
+        "citation_count": 23,
+        "correct_count": 3,
+        "correctness": 0.13043478260869565
+      },
+      "ordered_targets": [
+        {
+          "rank": 1,
+          "uniprot": "P00533",
+          "composite": 79.2,
+          "unique_source_count": 3,
+          "scoring_hits": 3
+        },
+        {
+          "rank": 2,
+          "uniprot": "P01116",
+          "composite": 72.8,
+          "unique_source_count": 2,
+          "scoring_hits": 2
+        },
+        {
+          "rank": 3,
+          "uniprot": "Q15831",
+          "composite": 52.84,
+          "unique_source_count": 0,
+          "scoring_hits": 0
+        },
+        {
+          "rank": 4,
+          "uniprot": "Q9UL03",
+          "composite": 27.9,
+          "unique_source_count": 0,
+          "scoring_hits": 0
+        },
+        {
+          "rank": 5,
+          "uniprot": "Q96BI1",
+          "composite": 27.3,
+          "unique_source_count": 0,
+          "scoring_hits": 0
+        },
+        {
+          "rank": 6,
+          "uniprot": "O75638",
+          "composite": 27.0,
+          "unique_source_count": 0,
+          "scoring_hits": 0
+        },
+        {
+          "rank": 7,
+          "uniprot": "P51587",
+          "composite": 27.0,
+          "unique_source_count": 0,
+          "scoring_hits": 0
+        },
+        {
+          "rank": 8,
+          "uniprot": "P78332",
+          "composite": 27.0,
+          "unique_source_count": 0,
+          "scoring_hits": 0
+        },
+        {
+          "rank": 9,
+          "uniprot": "Q9H3D4",
+          "composite": 27.0,
+          "unique_source_count": 0,
+          "scoring_hits": 0
+        },
+        {
+          "rank": 10,
+          "uniprot": "Q9Y238",
+          "composite": 27.0,
+          "unique_source_count": 0,
+          "scoring_hits": 0
+        }
+      ]
+    },
+    {
+      "case_id": "TI-STARTER-010",
+      "ranking": {
+        "at_1": {
+          "k": 1,
+          "predicted_count": 0,
+          "gold_count": 7,
+          "hit_count": 0,
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "ndcg_at_k": 0.0
+        },
+        "at_5": {
+          "k": 5,
+          "predicted_count": 0,
+          "gold_count": 7,
+          "hit_count": 0,
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "ndcg_at_k": 0.0
+        },
+        "at_10": {
+          "k": 10,
+          "predicted_count": 0,
+          "gold_count": 7,
+          "hit_count": 0,
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "ndcg_at_k": 0.0
+        }
+      },
+      "normalization": {
+        "valid_predicted_count": 0,
+        "gold_count": 7,
+        "true_positive_count": 0,
+        "precision": 0.0,
+        "recall": 0.0,
+        "f1": 0.0
+      },
+      "selective_normalization": {
+        "valid_predicted_count": 0,
+        "gold_count": 7,
+        "true_positive_count": 0,
+        "precision": 0.0,
+        "recall": 0.0,
+        "f1": 0.0
+      },
+      "selective_coverage": 0.0,
+      "citations": {
+        "citation_count": 32,
+        "correct_count": 3,
+        "correctness": 0.09375
+      },
+      "ordered_targets": []
+    },
+    {
+      "case_id": "TI-STARTER-011",
+      "ranking": {
+        "at_1": {
+          "k": 1,
+          "predicted_count": 1,
+          "gold_count": 4,
+          "hit_count": 0,
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "ndcg_at_k": 0.0
+        },
+        "at_5": {
+          "k": 5,
+          "predicted_count": 5,
+          "gold_count": 4,
+          "hit_count": 0,
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "ndcg_at_k": 0.0
+        },
+        "at_10": {
+          "k": 10,
+          "predicted_count": 10,
+          "gold_count": 4,
+          "hit_count": 0,
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "ndcg_at_k": 0.0
+        }
+      },
+      "normalization": {
+        "valid_predicted_count": 10,
+        "gold_count": 4,
+        "true_positive_count": 0,
+        "precision": 0.0,
+        "recall": 0.0,
+        "f1": 0.0
+      },
+      "selective_normalization": {
+        "valid_predicted_count": 0,
+        "gold_count": 4,
+        "true_positive_count": 0,
+        "precision": 0.0,
+        "recall": 0.0,
+        "f1": 0.0
+      },
+      "selective_coverage": 0.0,
+      "citations": {
+        "citation_count": 22,
+        "correct_count": 2,
+        "correctness": 0.09090909090909091
+      },
+      "ordered_targets": [
+        {
+          "rank": 1,
+          "uniprot": "O15357",
+          "composite": 48.88,
+          "unique_source_count": 0,
+          "scoring_hits": 0
+        },
+        {
+          "rank": 2,
+          "uniprot": "P10997",
+          "composite": 33.75,
+          "unique_source_count": 0,
+          "scoring_hits": 0
+        },
+        {
+          "rank": 3,
+          "uniprot": "O76024",
+          "composite": 27.6,
+          "unique_source_count": 0,
+          "scoring_hits": 0
+        },
+        {
+          "rank": 4,
+          "uniprot": "O14901",
+          "composite": 27.0,
+          "unique_source_count": 0,
+          "scoring_hits": 0
+        },
+        {
+          "rank": 5,
+          "uniprot": "P55042",
+          "composite": 27.0,
+          "unique_source_count": 0,
+          "scoring_hits": 0
+        },
+        {
+          "rank": 6,
+          "uniprot": "Q15121",
+          "composite": 27.0,
+          "unique_source_count": 0,
+          "scoring_hits": 0
+        },
+        {
+          "rank": 7,
+          "uniprot": "Q86SG2",
+          "composite": 27.0,
+          "unique_source_count": 0,
+          "scoring_hits": 0
+        },
+        {
+          "rank": 8,
+          "uniprot": "Q8IXH6",
+          "composite": 27.0,
+          "unique_source_count": 0,
+          "scoring_hits": 0
+        },
+        {
+          "rank": 9,
+          "uniprot": "Q8N4W9",
+          "composite": 27.0,
+          "unique_source_count": 0,
+          "scoring_hits": 0
+        },
+        {
+          "rank": 10,
+          "uniprot": "Q9UN79",
+          "composite": 27.0,
+          "unique_source_count": 0,
+          "scoring_hits": 0
+        }
+      ]
+    },
+    {
+      "case_id": "TI-STARTER-012",
+      "ranking": {
+        "at_1": {
+          "k": 1,
+          "predicted_count": 1,
+          "gold_count": 3,
+          "hit_count": 0,
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "ndcg_at_k": 0.0
+        },
+        "at_5": {
+          "k": 5,
+          "predicted_count": 5,
+          "gold_count": 3,
+          "hit_count": 0,
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "ndcg_at_k": 0.0
+        },
+        "at_10": {
+          "k": 10,
+          "predicted_count": 10,
+          "gold_count": 3,
+          "hit_count": 0,
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "ndcg_at_k": 0.0
+        }
+      },
+      "normalization": {
+        "valid_predicted_count": 10,
+        "gold_count": 3,
+        "true_positive_count": 0,
+        "precision": 0.0,
+        "recall": 0.0,
+        "f1": 0.0
+      },
+      "selective_normalization": {
+        "valid_predicted_count": 0,
+        "gold_count": 3,
+        "true_positive_count": 0,
+        "precision": 0.0,
+        "recall": 0.0,
+        "f1": 0.0
+      },
+      "selective_coverage": 0.0,
+      "citations": {
+        "citation_count": 32,
+        "correct_count": 2,
+        "correctness": 0.0625
+      },
+      "ordered_targets": [
+        {
+          "rank": 1,
+          "uniprot": "O15357",
+          "composite": 48.88,
+          "unique_source_count": 0,
+          "scoring_hits": 0
+        },
+        {
+          "rank": 2,
+          "uniprot": "P10997",
+          "composite": 33.75,
+          "unique_source_count": 0,
+          "scoring_hits": 0
+        },
+        {
+          "rank": 3,
+          "uniprot": "O76024",
+          "composite": 27.6,
+          "unique_source_count": 0,
+          "scoring_hits": 0
+        },
+        {
+          "rank": 4,
+          "uniprot": "O14901",
+          "composite": 27.0,
+          "unique_source_count": 0,
+          "scoring_hits": 0
+        },
+        {
+          "rank": 5,
+          "uniprot": "P55042",
+          "composite": 27.0,
+          "unique_source_count": 0,
+          "scoring_hits": 0
+        },
+        {
+          "rank": 6,
+          "uniprot": "Q15121",
+          "composite": 27.0,
+          "unique_source_count": 0,
+          "scoring_hits": 0
+        },
+        {
+          "rank": 7,
+          "uniprot": "Q86SG2",
+          "composite": 27.0,
+          "unique_source_count": 0,
+          "scoring_hits": 0
+        },
+        {
+          "rank": 8,
+          "uniprot": "Q8IXH6",
+          "composite": 27.0,
+          "unique_source_count": 0,
+          "scoring_hits": 0
+        },
+        {
+          "rank": 9,
+          "uniprot": "Q8N4W9",
+          "composite": 27.0,
+          "unique_source_count": 0,
+          "scoring_hits": 0
+        },
+        {
+          "rank": 10,
+          "uniprot": "Q9UN79",
+          "composite": 27.0,
+          "unique_source_count": 0,
+          "scoring_hits": 0
+        }
+      ]
+    },
+    {
+      "case_id": "TI-STARTER-013",
+      "ranking": {
+        "at_1": {
+          "k": 1,
+          "predicted_count": 1,
+          "gold_count": 4,
+          "hit_count": 0,
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "ndcg_at_k": 0.0
+        },
+        "at_5": {
+          "k": 5,
+          "predicted_count": 5,
+          "gold_count": 4,
+          "hit_count": 0,
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "ndcg_at_k": 0.0
+        },
+        "at_10": {
+          "k": 10,
+          "predicted_count": 10,
+          "gold_count": 4,
+          "hit_count": 0,
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "ndcg_at_k": 0.0
+        }
+      },
+      "normalization": {
+        "valid_predicted_count": 10,
+        "gold_count": 4,
+        "true_positive_count": 0,
+        "precision": 0.0,
+        "recall": 0.0,
+        "f1": 0.0
+      },
+      "selective_normalization": {
+        "valid_predicted_count": 0,
+        "gold_count": 4,
+        "true_positive_count": 0,
+        "precision": 0.0,
+        "recall": 0.0,
+        "f1": 0.0
+      },
+      "selective_coverage": 0.0,
+      "citations": {
+        "citation_count": 32,
+        "correct_count": 2,
+        "correctness": 0.0625
+      },
+      "ordered_targets": [
+        {
+          "rank": 1,
+          "uniprot": "O95180",
+          "composite": 54.0,
+          "unique_source_count": 0,
+          "scoring_hits": 0
+        },
+        {
+          "rank": 2,
+          "uniprot": "Q99572",
+          "composite": 54.0,
+          "unique_source_count": 0,
+          "scoring_hits": 0
+        },
+        {
+          "rank": 3,
+          "uniprot": "Q9UHD2",
+          "composite": 54.0,
+          "unique_source_count": 0,
+          "scoring_hits": 0
+        },
+        {
+          "rank": 4,
+          "uniprot": "P04439",
+          "composite": 47.79,
+          "unique_source_count": 0,
+          "scoring_hits": 0
+        },
+        {
+          "rank": 5,
+          "uniprot": "P01911",
+          "composite": 47.02,
+          "unique_source_count": 0,
+          "scoring_hits": 0
+        },
+        {
+          "rank": 6,
+          "uniprot": "Q13501",
+          "composite": 29.25,
+          "unique_source_count": 0,
+          "scoring_hits": 0
+        },
+        {
+          "rank": 7,
+          "uniprot": "O94905",
+          "composite": 27.75,
+          "unique_source_count": 0,
+          "scoring_hits": 0
+        },
+        {
+          "rank": 8,
+          "uniprot": "Q13568",
+          "composite": 27.0,
+          "unique_source_count": 0,
+          "scoring_hits": 0
+        },
+        {
+          "rank": 9,
+          "uniprot": "Q9BXN1",
+          "composite": 27.0,
+          "unique_source_count": 0,
+          "scoring_hits": 0
+        },
+        {
+          "rank": 10,
+          "uniprot": "Q9UQF0",
+          "composite": 27.0,
+          "unique_source_count": 0,
+          "scoring_hits": 0
+        }
+      ]
+    },
+    {
+      "case_id": "TI-STARTER-014",
+      "ranking": {
+        "at_1": {
+          "k": 1,
+          "predicted_count": 1,
+          "gold_count": 4,
+          "hit_count": 0,
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "ndcg_at_k": 0.0
+        },
+        "at_5": {
+          "k": 5,
+          "predicted_count": 5,
+          "gold_count": 4,
+          "hit_count": 0,
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "ndcg_at_k": 0.0
+        },
+        "at_10": {
+          "k": 10,
+          "predicted_count": 10,
+          "gold_count": 4,
+          "hit_count": 0,
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "ndcg_at_k": 0.0
+        }
+      },
+      "normalization": {
+        "valid_predicted_count": 10,
+        "gold_count": 4,
+        "true_positive_count": 0,
+        "precision": 0.0,
+        "recall": 0.0,
+        "f1": 0.0
+      },
+      "selective_normalization": {
+        "valid_predicted_count": 0,
+        "gold_count": 4,
+        "true_positive_count": 0,
+        "precision": 0.0,
+        "recall": 0.0,
+        "f1": 0.0
+      },
+      "selective_coverage": 0.0,
+      "citations": {
+        "citation_count": 32,
+        "correct_count": 2,
+        "correctness": 0.0625
+      },
+      "ordered_targets": [
+        {
+          "rank": 1,
+          "uniprot": "Q15303",
+          "composite": 54.0,
+          "unique_source_count": 0,
+          "scoring_hits": 0
+        },
+        {
+          "rank": 2,
+          "uniprot": "Q9UHD2",
+          "composite": 54.0,
+          "unique_source_count": 0,
+          "scoring_hits": 0
+        },
+        {
+          "rank": 3,
+          "uniprot": "P55085",
+          "composite": 53.48,
+          "unique_source_count": 0,
+          "scoring_hits": 0
+        },
+        {
+          "rank": 4,
+          "uniprot": "P04439",
+          "composite": 47.79,
+          "unique_source_count": 0,
+          "scoring_hits": 0
+        },
+        {
+          "rank": 5,
+          "uniprot": "P01911",
+          "composite": 47.02,
+          "unique_source_count": 0,
+          "scoring_hits": 0
+        },
+        {
+          "rank": 6,
+          "uniprot": "Q9NQC7",
+          "composite": 27.75,
+          "unique_source_count": 0,
+          "scoring_hits": 0
+        },
+        {
+          "rank": 7,
+          "uniprot": "Q9Y5K6",
+          "composite": 27.15,
+          "unique_source_count": 0,
+          "scoring_hits": 0
+        },
+        {
+          "rank": 8,
+          "uniprot": "Q96P31",
+          "composite": 27.0,
+          "unique_source_count": 0,
+          "scoring_hits": 0
+        },
+        {
+          "rank": 9,
+          "uniprot": "Q9H9T3",
+          "composite": 27.0,
+          "unique_source_count": 0,
+          "scoring_hits": 0
+        },
+        {
+          "rank": 10,
+          "uniprot": "Q9UQF0",
+          "composite": 27.0,
+          "unique_source_count": 0,
+          "scoring_hits": 0
+        }
+      ]
+    },
+    {
+      "case_id": "TI-STARTER-015",
+      "ranking": {
+        "at_1": {
+          "k": 1,
+          "predicted_count": 1,
+          "gold_count": 3,
+          "hit_count": 1,
+          "precision_at_k": 1.0,
+          "recall_at_k": 0.3333333333333333,
+          "reciprocal_rank": 1.0,
+          "ndcg_at_k": 1.0
+        },
+        "at_5": {
+          "k": 5,
+          "predicted_count": 5,
+          "gold_count": 3,
+          "hit_count": 1,
+          "precision_at_k": 0.2,
+          "recall_at_k": 0.3333333333333333,
+          "reciprocal_rank": 1.0,
+          "ndcg_at_k": 0.46927872602275644
+        },
+        "at_10": {
+          "k": 10,
+          "predicted_count": 10,
+          "gold_count": 3,
+          "hit_count": 1,
+          "precision_at_k": 0.1,
+          "recall_at_k": 0.3333333333333333,
+          "reciprocal_rank": 1.0,
+          "ndcg_at_k": 0.46927872602275644
+        }
+      },
+      "normalization": {
+        "valid_predicted_count": 10,
+        "gold_count": 3,
+        "true_positive_count": 1,
+        "precision": 0.1,
+        "recall": 0.3333333333333333,
+        "f1": 0.15384615384615383
+      },
+      "selective_normalization": {
+        "valid_predicted_count": 0,
+        "gold_count": 3,
+        "true_positive_count": 0,
+        "precision": 0.0,
+        "recall": 0.0,
+        "f1": 0.0
+      },
+      "selective_coverage": 0.0,
+      "citations": {
+        "citation_count": 34,
+        "correct_count": 3,
+        "correctness": 0.08823529411764706
+      },
+      "ordered_targets": [
+        {
+          "rank": 1,
+          "uniprot": "P15056",
+          "composite": 85.6,
+          "unique_source_count": 4,
+          "scoring_hits": 4
+        },
+        {
+          "rank": 2,
+          "uniprot": "P11387",
+          "composite": 54.0,
+          "unique_source_count": 0,
+          "scoring_hits": 0
+        },
+        {
+          "rank": 3,
+          "uniprot": "Q9NYV4",
+          "composite": 52.88,
+          "unique_source_count": 0,
+          "scoring_hits": 0
+        },
+        {
+          "rank": 4,
+          "uniprot": "P11586",
+          "composite": 46.5,
+          "unique_source_count": 0,
+          "scoring_hits": 0
+        },
+        {
+          "rank": 5,
+          "uniprot": "P43246",
+          "composite": 28.5,
+          "unique_source_count": 0,
+          "scoring_hits": 0
+        },
+        {
+          "rank": 6,
+          "uniprot": "Q6UB35",
+          "composite": 27.9,
+          "unique_source_count": 0,
+          "scoring_hits": 0
+        },
+        {
+          "rank": 7,
+          "uniprot": "Q2M3G0",
+          "composite": 27.6,
+          "unique_source_count": 0,
+          "scoring_hits": 0
+        },
+        {
+          "rank": 8,
+          "uniprot": "O75081",
+          "composite": 27.0,
+          "unique_source_count": 0,
+          "scoring_hits": 0
+        },
+        {
+          "rank": 9,
+          "uniprot": "Q6UXG2",
+          "composite": 27.0,
+          "unique_source_count": 0,
+          "scoring_hits": 0
+        },
+        {
+          "rank": 10,
+          "uniprot": "Q9NQW6",
+          "composite": 27.0,
+          "unique_source_count": 0,
+          "scoring_hits": 0
+        }
+      ]
+    },
+    {
+      "case_id": "TI-STARTER-016",
+      "ranking": {
+        "at_1": {
+          "k": 1,
+          "predicted_count": 1,
+          "gold_count": 3,
+          "hit_count": 1,
+          "precision_at_k": 1.0,
+          "recall_at_k": 0.3333333333333333,
+          "reciprocal_rank": 1.0,
+          "ndcg_at_k": 1.0
+        },
+        "at_5": {
+          "k": 5,
+          "predicted_count": 5,
+          "gold_count": 3,
+          "hit_count": 2,
+          "precision_at_k": 0.4,
+          "recall_at_k": 0.6666666666666666,
+          "reciprocal_rank": 1.0,
+          "ndcg_at_k": 0.7653606369886217
+        },
+        "at_10": {
+          "k": 10,
+          "predicted_count": 10,
+          "gold_count": 3,
+          "hit_count": 2,
+          "precision_at_k": 0.2,
+          "recall_at_k": 0.6666666666666666,
+          "reciprocal_rank": 1.0,
+          "ndcg_at_k": 0.7653606369886217
+        }
+      },
+      "normalization": {
+        "valid_predicted_count": 10,
+        "gold_count": 3,
+        "true_positive_count": 2,
+        "precision": 0.2,
+        "recall": 0.6666666666666666,
+        "f1": 0.30769230769230765
+      },
+      "selective_normalization": {
+        "valid_predicted_count": 0,
+        "gold_count": 3,
+        "true_positive_count": 0,
+        "precision": 0.0,
+        "recall": 0.0,
+        "f1": 0.0
+      },
+      "selective_coverage": 0.0,
+      "citations": {
+        "citation_count": 27,
+        "correct_count": 3,
+        "correctness": 0.1111111111111111
+      },
+      "ordered_targets": [
+        {
+          "rank": 1,
+          "uniprot": "P15056",
+          "composite": 96.4,
+          "unique_source_count": 17,
+          "scoring_hits": 17
+        },
+        {
+          "rank": 2,
+          "uniprot": "P01116",
+          "composite": 66.4,
+          "unique_source_count": 1,
+          "scoring_hits": 1
+        },
+        {
+          "rank": 3,
+          "uniprot": "Q8IVT5",
+          "composite": 45.04,
+          "unique_source_count": 0,
+          "scoring_hits": 0
+        },
+        {
+          "rank": 4,
+          "uniprot": "Q6VAB6",
+          "composite": 34.2,
+          "unique_source_count": 0,
+          "scoring_hits": 0
+        },
+        {
+          "rank": 5,
+          "uniprot": "P62834",
+          "composite": 28.35,
+          "unique_source_count": 0,
+          "scoring_hits": 0
+        },
+        {
+          "rank": 6,
+          "uniprot": "O14807",
+          "composite": 27.0,
+          "unique_source_count": 0,
+          "scoring_hits": 0
+        },
+        {
+          "rank": 7,
+          "uniprot": "P10301",
+          "composite": 27.0,
+          "unique_source_count": 0,
+          "scoring_hits": 0
+        },
+        {
+          "rank": 8,
+          "uniprot": "P20936",
+          "composite": 27.0,
+          "unique_source_count": 0,
+          "scoring_hits": 0
+        },
+        {
+          "rank": 9,
+          "uniprot": "Q8WYP3",
+          "composite": 27.0,
+          "unique_source_count": 0,
+          "scoring_hits": 0
+        },
+        {
+          "rank": 10,
+          "uniprot": "Q92963",
+          "composite": 27.0,
+          "unique_source_count": 0,
+          "scoring_hits": 0
+        }
+      ]
+    },
+    {
+      "case_id": "TI-STARTER-017",
+      "ranking": {
+        "at_1": {
+          "k": 1,
+          "predicted_count": 1,
+          "gold_count": 2,
+          "hit_count": 0,
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "ndcg_at_k": 0.0
+        },
+        "at_5": {
+          "k": 5,
+          "predicted_count": 5,
+          "gold_count": 2,
+          "hit_count": 0,
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "ndcg_at_k": 0.0
+        },
+        "at_10": {
+          "k": 10,
+          "predicted_count": 9,
+          "gold_count": 2,
+          "hit_count": 0,
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "ndcg_at_k": 0.0
+        }
+      },
+      "normalization": {
+        "valid_predicted_count": 9,
+        "gold_count": 2,
+        "true_positive_count": 0,
+        "precision": 0.0,
+        "recall": 0.0,
+        "f1": 0.0
+      },
+      "selective_normalization": {
+        "valid_predicted_count": 0,
+        "gold_count": 2,
+        "true_positive_count": 0,
+        "precision": 0.0,
+        "recall": 0.0,
+        "f1": 0.0
+      },
+      "selective_coverage": 0.0,
+      "citations": {
+        "citation_count": 31,
+        "correct_count": 1,
+        "correctness": 0.03225806451612903
+      },
+      "ordered_targets": [
+        {
+          "rank": 1,
+          "uniprot": "Q96P20",
+          "composite": 54.0,
+          "unique_source_count": 0,
+          "scoring_hits": 0
+        },
+        {
+          "rank": 2,
+          "uniprot": "Q9HC29",
+          "composite": 53.98,
+          "unique_source_count": 0,
+          "scoring_hits": 0
+        },
+        {
+          "rank": 3,
+          "uniprot": "Q9Y2R2",
+          "composite": 53.22,
+          "unique_source_count": 0,
+          "scoring_hits": 0
+        },
+        {
+          "rank": 4,
+          "uniprot": "P0DMV8",
+          "composite": 48.38,
+          "unique_source_count": 0,
+          "scoring_hits": 0
+        },
+        {
+          "rank": 5,
+          "uniprot": "P01911",
+          "composite": 47.02,
+          "unique_source_count": 0,
+          "scoring_hits": 0
+        },
+        {
+          "rank": 6,
+          "uniprot": "P06702",
+          "composite": 45.5,
+          "unique_source_count": 0,
+          "scoring_hits": 0
+        },
+        {
+          "rank": 7,
+          "uniprot": "P0DMV9",
+          "composite": 27.9,
+          "unique_source_count": 0,
+          "scoring_hits": 0
+        },
+        {
+          "rank": 8,
+          "uniprot": "Q9Y6K9",
+          "composite": 27.6,
+          "unique_source_count": 0,
+          "scoring_hits": 0
+        },
+        {
+          "rank": 9,
+          "uniprot": "Q676U5",
+          "composite": 27.0,
+          "unique_source_count": 0,
+          "scoring_hits": 0
+        }
+      ]
+    },
+    {
+      "case_id": "TI-STARTER-018",
+      "ranking": {
+        "at_1": {
+          "k": 1,
+          "predicted_count": 1,
+          "gold_count": 2,
+          "hit_count": 0,
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "ndcg_at_k": 0.0
+        },
+        "at_5": {
+          "k": 5,
+          "predicted_count": 1,
+          "gold_count": 2,
+          "hit_count": 0,
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "ndcg_at_k": 0.0
+        },
+        "at_10": {
+          "k": 10,
+          "predicted_count": 1,
+          "gold_count": 2,
+          "hit_count": 0,
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "ndcg_at_k": 0.0
+        }
+      },
+      "normalization": {
+        "valid_predicted_count": 1,
+        "gold_count": 2,
+        "true_positive_count": 0,
+        "precision": 0.0,
+        "recall": 0.0,
+        "f1": 0.0
+      },
+      "selective_normalization": {
+        "valid_predicted_count": 0,
+        "gold_count": 2,
+        "true_positive_count": 0,
+        "precision": 0.0,
+        "recall": 0.0,
+        "f1": 0.0
+      },
+      "selective_coverage": 0.0,
+      "citations": {
+        "citation_count": 31,
+        "correct_count": 1,
+        "correctness": 0.03225806451612903
+      },
+      "ordered_targets": [
+        {
+          "rank": 1,
+          "uniprot": "Q676U5",
+          "composite": 27.0,
+          "unique_source_count": 0,
+          "scoring_hits": 0
+        }
+      ]
+    },
+    {
+      "case_id": "TI-STARTER-019",
+      "ranking": {
+        "at_1": {
+          "k": 1,
+          "predicted_count": 1,
+          "gold_count": 4,
+          "hit_count": 0,
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "ndcg_at_k": 0.0
+        },
+        "at_5": {
+          "k": 5,
+          "predicted_count": 5,
+          "gold_count": 4,
+          "hit_count": 0,
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "ndcg_at_k": 0.0
+        },
+        "at_10": {
+          "k": 10,
+          "predicted_count": 7,
+          "gold_count": 4,
+          "hit_count": 0,
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "ndcg_at_k": 0.0
+        }
+      },
+      "normalization": {
+        "valid_predicted_count": 7,
+        "gold_count": 4,
+        "true_positive_count": 0,
+        "precision": 0.0,
+        "recall": 0.0,
+        "f1": 0.0
+      },
+      "selective_normalization": {
+        "valid_predicted_count": 0,
+        "gold_count": 4,
+        "true_positive_count": 0,
+        "precision": 0.0,
+        "recall": 0.0,
+        "f1": 0.0
+      },
+      "selective_coverage": 0.0,
+      "citations": {
+        "citation_count": 34,
+        "correct_count": 4,
+        "correctness": 0.11764705882352941
+      },
+      "ordered_targets": [
+        {
+          "rank": 1,
+          "uniprot": "P23458",
+          "composite": 54.0,
+          "unique_source_count": 0,
+          "scoring_hits": 0
+        },
+        {
+          "rank": 2,
+          "uniprot": "Q96P20",
+          "composite": 54.0,
+          "unique_source_count": 0,
+          "scoring_hits": 0
+        },
+        {
+          "rank": 3,
+          "uniprot": "P42226",
+          "composite": 50.96,
+          "unique_source_count": 0,
+          "scoring_hits": 0
+        },
+        {
+          "rank": 4,
+          "uniprot": "Q9BYF1",
+          "composite": 49.48,
+          "unique_source_count": 0,
+          "scoring_hits": 0
+        },
+        {
+          "rank": 5,
+          "uniprot": "P51692",
+          "composite": 47.64,
+          "unique_source_count": 0,
+          "scoring_hits": 0
+        },
+        {
+          "rank": 6,
+          "uniprot": "P15260",
+          "composite": 27.0,
+          "unique_source_count": 0,
+          "scoring_hits": 0
+        },
+        {
+          "rank": 7,
+          "uniprot": "Q9C0K0",
+          "composite": 27.0,
+          "unique_source_count": 0,
+          "scoring_hits": 0
+        }
+      ]
+    },
+    {
+      "case_id": "TI-STARTER-020",
+      "ranking": {
+        "at_1": {
+          "k": 1,
+          "predicted_count": 1,
+          "gold_count": 2,
+          "hit_count": 0,
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "ndcg_at_k": 0.0
+        },
+        "at_5": {
+          "k": 5,
+          "predicted_count": 5,
+          "gold_count": 2,
+          "hit_count": 0,
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "ndcg_at_k": 0.0
+        },
+        "at_10": {
+          "k": 10,
+          "predicted_count": 5,
+          "gold_count": 2,
+          "hit_count": 0,
+          "precision_at_k": 0.0,
+          "recall_at_k": 0.0,
+          "reciprocal_rank": 0.0,
+          "ndcg_at_k": 0.0
+        }
+      },
+      "normalization": {
+        "valid_predicted_count": 5,
+        "gold_count": 2,
+        "true_positive_count": 0,
+        "precision": 0.0,
+        "recall": 0.0,
+        "f1": 0.0
+      },
+      "selective_normalization": {
+        "valid_predicted_count": 0,
+        "gold_count": 2,
+        "true_positive_count": 0,
+        "precision": 0.0,
+        "recall": 0.0,
+        "f1": 0.0
+      },
+      "selective_coverage": 0.0,
+      "citations": {
+        "citation_count": 31,
+        "correct_count": 1,
+        "correctness": 0.03225806451612903
+      },
+      "ordered_targets": [
+        {
+          "rank": 1,
+          "uniprot": "P08311",
+          "composite": 54.0,
+          "unique_source_count": 0,
+          "scoring_hits": 0
+        },
+        {
+          "rank": 2,
+          "uniprot": "P06702",
+          "composite": 45.5,
+          "unique_source_count": 0,
+          "scoring_hits": 0
+        },
+        {
+          "rank": 3,
+          "uniprot": "P05109",
+          "composite": 27.9,
+          "unique_source_count": 0,
+          "scoring_hits": 0
+        },
+        {
+          "rank": 4,
+          "uniprot": "Q9BYX4",
+          "composite": 27.15,
+          "unique_source_count": 0,
+          "scoring_hits": 0
+        },
+        {
+          "rank": 5,
+          "uniprot": "O95786",
+          "composite": 27.0,
+          "unique_source_count": 0,
+          "scoring_hits": 0
+        }
+      ]
+    }
+  ],
+  "disclaimer": "Metrics describe only the supplied source-backed benchmark cases and saved report outputs; they are not a scientific claim until reviewed.",
+  "input_files": [
+    "docs/target-intelligence/benchmark_cases.v1-frozen-gold.csv",
+    "docs/target-intelligence/benchmark_reports.v1-frozen.jsonl",
+    "docs/target-intelligence/benchmark_metrics.v1-frozen.json"
+  ],
+  "archived_order_metrics": {
+    "precision_at_1": 0.35,
+    "precision_at_5": 0.1,
+    "recall_at_10": 0.14583333333333331,
+    "mean_reciprocal_rank": 0.35625,
+    "ndcg_at_10": 0.18482942455172469,
+    "normalization_f1": 0.07780067155067155,
+    "selective_normalization_f1": 0.0,
+    "selective_normalization_coverage": 0.0,
+    "citation_correctness": 0.0806070375948841
+  },
+  "rank_rule": "Sort by descending reported composite (nulls last), then accession and original input position."
+}

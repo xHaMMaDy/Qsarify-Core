@@ -237,12 +237,12 @@
   ],
   "network": true,
   "verify": true,
-  "status": "blocked_on_B1_commit",
-  "account": "w01",
-  "started": "2026-12-03_1652",
-  "finished": "2026-12-03_1654",
+  "status": "done",
+  "account": "res02",
+  "started": "2026-12-03_1725",
+  "finished": "2026-12-03_1739",
   "report": "revision_app/reports/B3_deterministic_ranking_REPORT.md",
-  "threadId": "01a23c64-61e1-7ad2-9932-f1a0035e38e0"
+  "threadId": "01a23c82-bfcc-7140-8514-6856f9d2a643"
  },
  {
   "id": "B4_release_parity_audit",
@@ -535,12 +535,12 @@
   "paths": [],
   "brief": "_verify_B3_deterministic_ranking",
   "verify_of": "B3_deterministic_ranking",
-  "status": "superseded",
-  "account": "res02",
-  "started": "2026-12-03_1654",
-  "finished": "2026-12-03_1657",
+  "status": "done",
+  "account": "res04",
+  "started": "2026-12-03_1739",
+  "finished": "2026-12-03_1746",
   "report": "revision_app/reports/B3_deterministic_ranking__verify_REPORT.md",
-  "threadId": "01a23c66-6e22-7e61-8bdc-24d21c69af43"
+  "threadId": "01a23c8f-e27c-7003-930f-2004a669923d"
  },
  {
   "id": "B1_activity_qualifiers_and_aggregation_fix_fix_fix__verify",
@@ -557,5 +557,101 @@
   "finished": "2026-12-03_1720",
   "report": "revision_app/reports/B1_activity_qualifiers_and_aggregation_fix_fix_fix__verify_REPORT.md",
   "threadId": "01a23c74-7fba-7a12-9e03-f811ca88e7fc"
+ },
+ {
+  "id": "B5_label_invariants_closing_round",
+  "title": "Close label-integrity work against a stated invariant matrix",
+  "model": "gpt-6.2-sol",
+  "effort": "high",
+  "mode": "write",
+  "paths": [
+   "backend/app.py",
+   "backend/services/activity_curation.py",
+   "backend/services/dataset_curation.py",
+   "backend/services/workspace_training_jobs.py",
+   "backend/services/workspace_preparation.py",
+   "backend/tests/",
+   "backend/experiments/b1-activity-qualifiers/"
+  ],
+  "network": true,
+  "verify": true,
+  "status": "done",
+  "account": "res04",
+  "started": "2026-12-03_1726",
+  "finished": "2026-12-03_1739",
+  "report": "revision_app/reports/B5_label_invariants_closing_round_REPORT.md",
+  "threadId": "01a23c83-355c-7000-aa35-042e02a34073"
+ },
+ {
+  "id": "B5_label_invariants_closing_round__verify",
+  "title": "Cross-check of B5_label_invariants_closing_round",
+  "model": "gpt-6.2-astra",
+  "effort": "high",
+  "mode": "read",
+  "paths": [],
+  "brief": "_verify_B5_label_invariants_closing_round",
+  "verify_of": "B5_label_invariants_closing_round",
+  "status": "done",
+  "account": "w01",
+  "started": "2026-12-03_1739",
+  "finished": "2026-12-03_1747",
+  "report": "revision_app/reports/B5_label_invariants_closing_round__verify_REPORT.md",
+  "threadId": "01a23c8f-9b46-70b2-a805-7c0080c147c0"
+ },
+ {
+  "id": "B3_deterministic_ranking_fix",
+  "title": "Fix cross-check findings of B3_deterministic_ranking",
+  "model": "gpt-6.2-sol",
+  "effort": "medium",
+  "mode": "write",
+  "paths": [
+   "frontend/app/TargetIntelligence/"
+  ],
+  "network": true,
+  "verify": true,
+  "status": "done",
+  "account": "res02",
+  "started": "2026-12-03_1746",
+  "finished": "2026-12-03_1749",
+  "report": "revision_app/reports/B3_deterministic_ranking_fix_REPORT.md",
+  "threadId": "01a23c95-eaa6-7ba2-98cd-bc753f406d29"
+ },
+ {
+  "id": "B5_label_invariants_closing_round_fix",
+  "title": "Fix cross-check findings of B5_label_invariants_closing_round",
+  "model": "gpt-6.2-sol",
+  "effort": "high",
+  "mode": "write",
+  "paths": [
+   "backend/app.py",
+   "backend/services/activity_curation.py",
+   "backend/services/dataset_curation.py",
+   "backend/services/workspace_training_jobs.py",
+   "backend/services/workspace_preparation.py",
+   "backend/tests/",
+   "backend/experiments/b1-activity-qualifiers/"
+  ],
+  "network": true,
+  "verify": true,
+  "status": "running",
+  "account": "w02",
+  "started": "2026-12-03_1748",
+  "finished": null
+ },
+ {
+  "id": "B3_deterministic_ranking_fix__verify",
+  "title": "Cross-check of B3_deterministic_ranking_fix",
+  "model": "gpt-6.2-astra",
+  "effort": "high",
+  "mode": "read",
+  "paths": [],
+  "brief": "_verify_B3_deterministic_ranking_fix",
+  "verify_of": "B3_deterministic_ranking_fix",
+  "status": "done",
+  "account": "w09",
+  "started": "2026-12-03_1749",
+  "finished": "2026-12-03_1752",
+  "report": "revision_app/reports/B3_deterministic_ranking_fix__verify_REPORT.md",
+  "threadId": "01a23c98-63ca-7090-9497-62bfc5a34a2b"
  }
 ]

@@ -485,6 +485,8 @@ def _score_candidate(candidate: TargetCandidate, weights: Mapping[str, float]) -
         qsar = min(100.0, 35.0 + math.log10(activity_count + 1) * 20.0)
     explanations = {
         "literature_hits": candidate.literature_hits,
+        "scoring_hits": candidate.literature_hits,
+        "unique_source_count": len(set(candidate.supporting_source_ids)),
         "evidence_role": candidate.evidence_role,
         "chembl_activity_count": activity_count,
         "reviewed_human_uniprot": candidate.uniprot_reviewed,
@@ -517,6 +519,11 @@ def _score_candidate(candidate: TargetCandidate, weights: Mapping[str, float]) -
         "labels": labels,
         "explanations": explanations,
     }
+
+
+def candidate_rank_key(composite: float | None, accession: str, input_index: int) -> tuple[float, str, int]:
+    """Sort by descending reported composite (nulls last), then accession and original input position."""
+    return math.inf if composite is None else -composite, accession, input_index
 
 
 def run_target_intelligence_search(question: str, *, max_targets: int = 10,
@@ -567,31 +574,24 @@ def run_target_intelligence_search(question: str, *, max_targets: int = 10,
             candidate.missing_data.append("ChEMBL target enrichment failed")
             return candidate, str(exc)
 
-    enriched: list[TargetCandidate] = []
+    enriched: dict[int, tuple[TargetCandidate, str | None]] = {}
     with ThreadPoolExecutor(max_workers=min(5, max(1, len(candidates)))) as executor:
-        futures = [executor.submit(enrich, candidate) for candidate in candidates]
+        futures = {executor.submit(enrich, candidate): index for index, candidate in enumerate(candidates)}
         for future in as_completed(futures):
-            candidate, error = future.result()
-            enriched.append(candidate)
-            if error:
-                source_errors.append({"source_type": "chembl", "error": error})
+            enriched[futures[future]] = future.result()
 
-    ranked: list[dict[str, Any]] = [
-        {"candidate": candidate, "scores": _score_candidate(candidate, weights)}
-        for candidate in enriched
-    ]
+    ranked = []
+    for index, (candidate, error) in sorted(enriched.items()):
+        if error:
+            source_errors.append({"source_type": "chembl", "error": error})
+        scores = _score_candidate(candidate, weights)
+        key = candidate_rank_key(scores["composite"], candidate.uniprot_accession, index)
+        ranked.append((key, candidate, scores))
 
-    def rank_key(item: dict[str, Any]) -> tuple[float, str]:
-        composite = item["scores"]["composite"]
-        if composite is None:
-            return math.inf, item["candidate"].uniprot_accession
-        return -composite, ""
-
-    ranked.sort(key=rank_key)
+    ranked.sort(key=lambda item: item[0])
     targets = []
-    for rank, item in enumerate(ranked[:max_targets], start=1):
-        candidate: TargetCandidate = item["candidate"]
-        evidence_role = item["scores"].get("explanations", {}).get("evidence_role", candidate.evidence_role)
+    for rank, (_, candidate, scores) in enumerate(ranked[:max_targets], start=1):
+        evidence_role = scores.get("explanations", {}).get("evidence_role", candidate.evidence_role)
         modality, modality_reasons = _modality_guard(candidate, sources)
         if evidence_role == "direct_or_modality_target" and candidate.uniprot_reviewed and candidate.supporting_source_ids and modality == "small_molecule_candidate":
             normalization_status = "canonical_candidate"
@@ -602,8 +602,8 @@ def run_target_intelligence_search(question: str, *, max_targets: int = 10,
         targets.append({
             "rank": rank, "canonical_name": candidate.canonical_name,
             "identifiers": {"uniprot": candidate.uniprot_accession, "chembl_target": candidate.chembl_target_id},
-            "gene_symbols": candidate.gene_symbols, "scores": item["scores"],
-            "normalization": {"status": normalization_status, "confidence": item["scores"].get("confidence"), "evidence_role": evidence_role, "modality": modality, "guard_reasons": modality_reasons},
+            "gene_symbols": candidate.gene_symbols, "scores": scores,
+            "normalization": {"status": normalization_status, "confidence": scores.get("confidence"), "evidence_role": evidence_role, "modality": modality, "guard_reasons": modality_reasons},
             "evidence": [source.stable_id for source in sources if source.stable_id in candidate.supporting_source_ids],
             "missing_data": sorted(set(candidate.missing_data)),
             "limitations": ["Deterministic retrieval/ranking only; LLM evidence extraction is separately labelled when enabled."],

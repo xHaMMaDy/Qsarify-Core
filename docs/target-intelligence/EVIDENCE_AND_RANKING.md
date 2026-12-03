@@ -77,6 +77,10 @@ composite =
 
 Users may adjust weights, but the report records the exact values and score version. The three independent scores remain visible even when a composite is used.
 
+Candidates sort by descending reported composite (rounded to two decimals), with unavailable composites last, then ascending UniProt accession and finally their original input position if both keys match. Input positions are assigned before parallel ChEMBL enrichment.
+
+Each target's `scores.explanations` reports `unique_source_count`, the number of distinct supporting source identifiers, and `scoring_hits`, the uncapped hit counter used by the scoring formula. A source identifier can contribute more than one hit. The formula still caps its use of that counter at six. The legacy `literature_hits` field has the same value as `scoring_hits`.
+
 ## 7. Negative and conflicting evidence
 
 The pipeline must record contradictory findings, null results, model-system differences, and incompatible endpoints. Conflicts reduce confidence or appear as an explicit warning; they must not be hidden by the LLM summary.
