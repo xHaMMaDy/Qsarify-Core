@@ -120,5 +120,125 @@
   "finished": "2026-12-01_0236",
   "report": "revision_app/reports/A2_csp_cloudflare_insights__verify_REPORT.md",
   "threadId": "01a22f04-66ca-72c0-be7e-4a4c8b0230da"
+ },
+ {
+  "id": "A3_scoring_crash_and_examples",
+  "title": "Fix TI scoring ZeroDivisionError and remaining wrong example compounds",
+  "model": "gpt-6.2-sol",
+  "effort": "high",
+  "mode": "write",
+  "paths": [
+   "backend/",
+   "frontend/app/",
+   "frontend/components/",
+   "frontend/lib/"
+  ],
+  "network": true,
+  "verify": true,
+  "status": "done",
+  "account": "w07",
+  "started": "2026-12-01_1358",
+  "finished": "2026-12-01_1404",
+  "threadId": "01a22f17-eaf6-73b3-a58d-6b889e91feee",
+  "report": "revision_app/reports/A3_scoring_crash_and_examples_REPORT.md"
+ },
+ {
+  "id": "A3_scoring_crash_and_examples__verify",
+  "title": "Cross-check of A3_scoring_crash_and_examples",
+  "model": "gpt-6.2-astra",
+  "effort": "high",
+  "mode": "read",
+  "paths": [],
+  "brief": "_verify_A3_scoring_crash_and_examples",
+  "verify_of": "A3_scoring_crash_and_examples",
+  "status": "done",
+  "account": "w04",
+  "started": "2026-12-01_1404",
+  "finished": "2026-12-01_1409",
+  "report": "revision_app/reports/A3_scoring_crash_and_examples__verify_REPORT.md",
+  "threadId": "01a2317e-44d0-79b0-967a-84c4cfda5ac9"
+ },
+ {
+  "id": "A3_scoring_crash_and_examples_fix",
+  "title": "Fix cross-check findings of A3_scoring_crash_and_examples",
+  "model": "gpt-6.2-sol",
+  "effort": "medium",
+  "mode": "write",
+  "paths": [
+   "docs/target-intelligence/",
+   "backend/",
+   "frontend/app/",
+   "frontend/components/",
+   "frontend/lib/"
+  ],
+  "network": true,
+  "verify": false,
+  "status": "done",
+  "account": "w07",
+  "started": "2026-12-01_1410",
+  "finished": "2026-12-01_1414",
+  "report": "revision_app/reports/A3_scoring_crash_and_examples_fix_REPORT.md",
+  "threadId": "01a23183-6b05-7213-b5f7-39427056b8d9"
+ },
+ {
+  "id": "B1_activity_qualifiers_and_aggregation",
+  "title": "Censored ChEMBL measurements must not become active labels; one aggregation rule",
+  "model": "gpt-6.2-sol",
+  "effort": "high",
+  "mode": "write",
+  "paths": [
+   "backend/services/",
+   "backend/experiments/",
+   "backend/tests/",
+   "docs/target-intelligence/"
+  ],
+  "network": true,
+  "verify": true,
+  "status": "queued"
+ },
+ {
+  "id": "B2_csv_export_and_browser_aggregation",
+  "title": "Correct CSV serialization and make the browser's aggregation explicit",
+  "model": "gpt-6.2-astra",
+  "effort": "high",
+  "mode": "write",
+  "paths": [
+   "frontend/app/DataCollection/",
+   "frontend/lib/",
+   "frontend/components/"
+  ],
+  "network": true,
+  "verify": true,
+  "status": "queued"
+ },
+ {
+  "id": "B3_deterministic_ranking",
+  "title": "Deterministic candidate ordering and honest hit counters",
+  "model": "gpt-6.2-sol",
+  "effort": "high",
+  "mode": "write",
+  "paths": [
+   "backend/services/",
+   "backend/experiments/",
+   "backend/tests/",
+   "docs/target-intelligence/",
+   "frontend/components/"
+  ],
+  "network": true,
+  "verify": true,
+  "status": "blocked_on_B1"
+ },
+ {
+  "id": "B4_release_parity_audit",
+  "title": "Audit what the published release can run and what the evidence package is missing",
+  "model": "gpt-6.2-astra",
+  "effort": "high",
+  "mode": "write",
+  "paths": [
+   "release_prep/"
+  ],
+  "network": true,
+  "verify": true,
+  "status": "queued"
  }
 ]

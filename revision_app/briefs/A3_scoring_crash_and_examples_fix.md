@@ -1,0 +1,13 @@
+Follow-up to A3_scoring_crash_and_examples (report: revision/reports/A3_scoring_crash_and_examples_REPORT.md). An independent cross-check found the issues below. Fix every item exactly, rerun the affected scripts and checks, and update your report accordingly. Small task: do not start new analyses.
+
+VERDICT: PASS WITH FIXES
+
+**Required fix.** In `docs/target-intelligence/REPORT_SCHEMA.json`, replace `"composite": {"type": "number"}` with `"composite": {"type": ["number", "null"]}`. In the same `scores.properties` object, add `"explanations": {"type": "object", "properties": {"composite_unavailable_reason": {"type": "string"}}}`. The field is optional for numeric composites. This file was outside A3’s edit scope. Validate the readiness-only and default-weight fixture reports against the revised schema and require zero errors from both. [Report schema](<D:/AI Agents/VS Code/Qsarify.com/docs/target-intelligence/REPORT_SCHEMA.json:69>)
+
+**Staging checks for the orchestrator**
+
+1. Build a clean checkout using the committed lockfile and unmodified Next.js configuration and dependencies. Run `pnpm install --frozen-lockfile --ignore-scripts`, `pnpm build`, and `pnpm lint`. Confirm `.next/standalone/server.js` exists. Run `python -m pytest tests -q` from `backend/` with writable temporary storage, dotenv disabled, and `LOKY_MAX_CPU_COUNT=1`.
+2. In an isolated staging fixture, use the UniProt, ChEMBL, and quota stubs from the endpoint regression. POST to `/api/target-intelligence/search` with the question `Which human protein targets are associated with Alzheimer's disease?`, `source_types: ["uniprot"]`, `llm_enhance: false`, and weights `{"biological_relevance":0,"evidence_quality":0,"qsar_readiness":1}` under `ranking_weights`. Expect HTTP 200 and the accession, score, and explanation order in the table above. Repeat without `ranking_weights`. Expect 34.29 for each outage candidate and 27.00 for P23456.
+3. In a fresh anonymous browser session, intercept the capabilities request with `{"enabled":true,"access_mode":"public"}` and the search request with the readiness-only fixture response. Open `/TargetIntelligence`, enter the same question, and select **Find targets**. Confirm that both affected cards show biological relevance 45, evidence quality 20, unavailable readiness, and the explanation.
+4. On `/ADPredictModel`, click each of the seven example buttons and compare `#smiles-input` with its shared entry. In a trusted preview built with `NEXT_PUBLIC_ALLOW_TRUSTED_MODEL_UPLOAD=true`, set session storage `pklLoaded` to `true`, open `/ModelPlayground`, and click **Salicylic Acid**. Expect `C1=CC=C(C(=C1)C(=O)O)O`. These button checks require no prediction submission.
+
