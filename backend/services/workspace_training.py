@@ -46,23 +46,22 @@ def _features(records: list[Mapping[str, Any]], *, pooled: bool, task_type: str)
         mol = Chem.MolFromSmiles(smiles) if isinstance(smiles, str) else None
         if mol is None:
             continue
-        if "label" in row:
-            label = row["label"]
-        elif task_type == "regression":
-            label = row.get("pIC50")
+        if task_type == "regression":
+            response = row.get("pIC50")
+            if isinstance(response, bool):
+                continue
+            try:
+                label = float(response)
+            except (TypeError, ValueError, OverflowError):
+                continue
+            if not np.isfinite(label):
+                continue
         elif row.get("bioactivity_class") in {"Active", "Inactive"}:
             label = 1 if row["bioactivity_class"] == "Active" else 0
         else:
             label = None
         if label is None:
             continue
-        if task_type == "regression":
-            try:
-                label = float(label)
-            except (TypeError, ValueError):
-                continue
-            if not np.isfinite(label):
-                continue
         fp = AllChem.GetMorganFingerprintAsBitVect(mol, radius=FINGERPRINT_RADIUS, nBits=FINGERPRINT_BITS)
         descriptor_values = [float(mol.GetNumAtoms()), float(sum(atom.GetAtomicNum() for atom in mol.GetAtoms())), float(mol.GetNumHeavyAtoms()), float(mol.GetNumBonds()), float(mol.GetRingInfo().NumRings())]
         one_hot = [1.0 if str(row.get("target_identity") or row.get("target_key") or "") == target else 0.0 for target in target_vocabulary] if pooled else []

@@ -633,7 +633,7 @@
   ],
   "network": true,
   "verify": true,
-  "status": "done",
+  "status": "committed",
   "account": "w02",
   "started": "2026-12-03_1748",
   "finished": "2026-12-03_1800",
