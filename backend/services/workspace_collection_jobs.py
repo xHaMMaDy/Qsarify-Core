@@ -10,6 +10,7 @@ import threading
 from datetime import datetime, timezone
 from typing import Any, Mapping
 
+from services.activity_curation import activity_policy_metadata
 from services.target_intelligence_jobs import SupabaseWorkerStore
 
 _UNIPROT_PATTERN = re.compile(r"^[A-Z0-9][A-Z0-9-]{3,19}$")
@@ -152,7 +153,10 @@ def process_collection_job(job_id: str, store: SupabaseWorkerStore | None = None
         _check_cancel(store, job_id)
         _update(store, job_id, {"progress_stage": "building_dataset", "progress_percent": 80})
         _event(store, claimed, "progress", status="collecting", percent=80, message="Building a versioned Study dataset")
-        records = _json_safe(process_and_merge_data(activities, molecules, threshold))
+        merged = process_and_merge_data(activities, molecules, threshold)
+        for row in merged:
+            row["target_chembl_id"] = target_chembl_id
+        records = _json_safe(merged)
         if not records:
             raise ValueError("ChEMBL records could not be converted into a dataset")
         digest = _content_hash(records)
@@ -170,6 +174,7 @@ def process_collection_job(job_id: str, store: SupabaseWorkerStore | None = None
             "dataset_version": version,
             "status": "collected",
             "collection_config": {
+                **activity_policy_metadata(),
                 "uniprot_id": uniprot,
                 "chembl_target_id": target_chembl_id,
                 "activity_type": activity_type,
@@ -186,7 +191,7 @@ def process_collection_job(job_id: str, store: SupabaseWorkerStore | None = None
         dataset = dataset_rows[0]
         completed = {"status": "completed", "progress_stage": "completed", "progress_percent": 100, "record_count": len(records), "completed_at": _now(), "error_code": None, "error_message": None}
         _update(store, job_id, completed)
-        _event(store, {**claimed, **completed}, "completed", status="completed", percent=100, message=f"Collected {len(records)} compounds", payload={"dataset_id": dataset.get("id"), "dataset_version": version, "record_count": len(records), "content_sha256": digest})
+        _event(store, {**claimed, **completed}, "completed", status="completed", percent=100, message=f"Collected {len(records)} activity records", payload={"dataset_id": dataset.get("id"), "dataset_version": version, "record_count": len(records), "content_sha256": digest})
         return {**claimed, **completed, "dataset": {"id": dataset.get("id"), "dataset_version": version, "record_count": len(records), "content_sha256": digest}}
     except CollectionCancelled as exc:
         _update(store, job_id, {"status": "cancelled", "progress_stage": "cancelled", "progress_percent": 100, "completed_at": _now(), "error_code": "cancelled", "error_message": str(exc)[:500]})

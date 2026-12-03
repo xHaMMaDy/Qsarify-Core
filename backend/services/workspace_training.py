@@ -35,7 +35,7 @@ FINGERPRINT_RADIUS = 3
 FINGERPRINT_BITS = 2048
 
 
-def _features(records: list[Mapping[str, Any]], *, pooled: bool) -> tuple[np.ndarray, list[str], np.ndarray, np.ndarray, list[str]]:
+def _features(records: list[Mapping[str, Any]], *, pooled: bool, task_type: str) -> tuple[np.ndarray, list[Any], np.ndarray, np.ndarray, list[str]]:
     rows: list[list[float]] = []
     labels: list[Any] = []
     scaffolds: list[str] = []
@@ -48,12 +48,21 @@ def _features(records: list[Mapping[str, Any]], *, pooled: bool) -> tuple[np.nda
             continue
         if "label" in row:
             label = row["label"]
+        elif task_type == "regression":
+            label = row.get("pIC50")
         elif row.get("bioactivity_class") in {"Active", "Inactive"}:
             label = 1 if row["bioactivity_class"] == "Active" else 0
         else:
-            label = row.get("pIC50")
+            label = None
         if label is None:
             continue
+        if task_type == "regression":
+            try:
+                label = float(label)
+            except (TypeError, ValueError):
+                continue
+            if not np.isfinite(label):
+                continue
         fp = AllChem.GetMorganFingerprintAsBitVect(mol, radius=FINGERPRINT_RADIUS, nBits=FINGERPRINT_BITS)
         descriptor_values = [float(mol.GetNumAtoms()), float(sum(atom.GetAtomicNum() for atom in mol.GetAtoms())), float(mol.GetNumHeavyAtoms()), float(mol.GetNumBonds()), float(mol.GetRingInfo().NumRings())]
         one_hot = [1.0 if str(row.get("target_identity") or row.get("target_key") or "") == target else 0.0 for target in target_vocabulary] if pooled else []
@@ -159,7 +168,7 @@ def train_workspace_dataset(records: list[Mapping[str, Any]], *, task_type: str,
         raise ValueError("Training requires a confirmed separate or pooled architecture")
     if not model_names or any(name not in MODEL_NAMES for name in model_names):
         raise ValueError("Unsupported model family")
-    X, labels, groups, targets, target_vocabulary = _features(records, pooled=architecture == "pooled_multitarget")
+    X, labels, groups, targets, target_vocabulary = _features(records, pooled=architecture == "pooled_multitarget", task_type=task_type)
     y = np.asarray(labels, dtype=float if task_type == "regression" else int)
     if len(np.unique(groups)) < 2:
         raise ValueError("At least two scaffold groups are required for scaffold-disjoint training")

@@ -14,7 +14,7 @@ import statistics
 from argparse import Namespace
 from pathlib import Path
 
-from run_benchmark import DEFAULT_ACTIVITY_THRESHOLD_NM, DEFAULT_DESCRIPTOR_NAMES, DEFAULT_MODELS, run_benchmark
+from run_benchmark import DEFAULT_DESCRIPTOR_NAMES, DEFAULT_MODELS, run_benchmark
 
 
 def parse_args() -> argparse.Namespace:
@@ -31,7 +31,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--test-size", type=float, default=0.2)
     parser.add_argument("--split-strategy", choices=["random", "scaffold"], default="scaffold")
     parser.add_argument("--imputer-strategy", choices=["mean", "median", "most_frequent", "constant", "drop"], default="mean")
-    parser.add_argument("--activity-threshold-nm", type=float, default=DEFAULT_ACTIVITY_THRESHOLD_NM)
+    parser.add_argument("--activity-threshold-nm", type=float, help="Override the saved activity cutoff in nM")
     parser.add_argument("--resampling", action="store_true")
     parser.add_argument("--save-models", action="store_true")
     return parser.parse_args()
@@ -90,7 +90,7 @@ def main(args: argparse.Namespace) -> dict:
             "test_size": args.test_size,
             "imputer_strategy": args.imputer_strategy,
             "resampling": args.resampling,
-            "activity_threshold_nm": args.activity_threshold_nm,
+            "activity_threshold_nm": runs[str(seeds[0])]["manifest"]["configuration"]["activity_threshold_nm"],
         },
         "runs": {seed: {"manifest": payload["manifest"], "results_path": f"seed-{seed}/results.json"} for seed, payload in runs.items()},
         "aggregate": aggregate,

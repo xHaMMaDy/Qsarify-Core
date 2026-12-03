@@ -65,7 +65,7 @@ class SupabaseWorkerStore:
             "GET",
             "ti_training_datasets",
             params={
-                "select": "id,workspace_target_id,status,curated_records,records",
+                "select": "id,workspace_target_id,status,curated_records,records,collection_config",
                 "id": f"in.({','.join(normalized_ids)})",
                 "workspace_id": f"eq.{normalized_workspace_id}",
                 "user_id": f"eq.{normalized_user_id}",

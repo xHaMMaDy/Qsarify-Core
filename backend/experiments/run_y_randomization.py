@@ -33,7 +33,6 @@ sys.path.insert(0, str(BACKEND_DIR))
 
 from app import get_models  # noqa: E402
 from experiments.run_benchmark import (  # noqa: E402
-    DEFAULT_ACTIVITY_THRESHOLD_NM,
     DEFAULT_DESCRIPTOR_NAMES,
     build_features,
     evaluate_model,
@@ -64,7 +63,6 @@ def run_single(input_path: Path, output_dir: Path, seed: int, n_estimators: int)
     clean, original_audit = prepare_benchmark_frame(
         frame,
         one_hot_column=None,
-        activity_threshold_nm=DEFAULT_ACTIVITY_THRESHOLD_NM,
     )
     randomized = permute_labels(
         clean[["smiles", "bioactivity_class", "target_name"]], seed
@@ -79,7 +77,6 @@ def run_single(input_path: Path, output_dir: Path, seed: int, n_estimators: int)
         split_test_size=0.2,
         split_seed=seed,
         split_strategy="scaffold",
-        activity_threshold_nm=DEFAULT_ACTIVITY_THRESHOLD_NM,
     )
     X_train, X_test, y_train, y_test, split_metadata = prepare_split(
         features,
@@ -102,7 +99,7 @@ def run_single(input_path: Path, output_dir: Path, seed: int, n_estimators: int)
             "split_strategy": "scaffold",
             "test_size": 0.2,
             "one_hot_column": None,
-            "activity_threshold_nm": DEFAULT_ACTIVITY_THRESHOLD_NM,
+            "activity_threshold_nm": original_audit["activity_threshold_nm"],
             "imputer_strategy": "mean",
             "resampling": False,
             "label_permutation": "global pooled permutation; pooled class count preserved; target encoding disabled",

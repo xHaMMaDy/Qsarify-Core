@@ -33,7 +33,6 @@ from app import get_fingerprints, get_models  # noqa: E402
 from services.evaluation import calculate_classification_metrics  # noqa: E402
 from services.applicability_domain import similarity_status  # noqa: E402
 from experiments.run_benchmark import (  # noqa: E402
-    DEFAULT_ACTIVITY_THRESHOLD_NM,
     build_features,
     parse_smiles,
     portable_project_path,
@@ -334,7 +333,7 @@ def run_diagnostics(args: argparse.Namespace) -> dict:
             "split_strategy": args.split_strategy,
             "imputer_strategy": args.imputer_strategy,
             "resampling": False,
-            "activity_threshold_nm": args.activity_threshold_nm,
+            "activity_threshold_nm": audit["activity_threshold_nm"],
             "calibration_bins": args.calibration_bins,
         },
         "data_audit": audit,
@@ -387,7 +386,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--split-strategy", choices=["random", "scaffold"], default="scaffold")
     parser.add_argument("--imputer-strategy", choices=["mean", "median", "most_frequent", "constant", "drop"], default="mean")
-    parser.add_argument("--activity-threshold-nm", type=float, default=DEFAULT_ACTIVITY_THRESHOLD_NM)
+    parser.add_argument("--activity-threshold-nm", type=float, help="Override the saved activity cutoff in nM")
     parser.add_argument("--calibration-bins", type=int, default=10)
     parser.add_argument("--resampling", action="store_true")
     return parser.parse_args()

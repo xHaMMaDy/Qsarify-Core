@@ -5,6 +5,8 @@ from __future__ import annotations
 from collections import Counter
 from typing import Any, Mapping
 
+from services.activity_curation import curate_activity_records, has_activity
+
 import numpy as np
 from rdkit import Chem
 from rdkit.Chem import AllChem, Descriptors, Lipinski, Crippen, rdMolDescriptors
@@ -23,8 +25,20 @@ def prepare_workspace_dataset(records: list[Mapping[str, Any]], *, task_type: st
         raise ValueError("task_type must be regression or classification")
     if not records:
         raise ValueError("No curated records were supplied")
+    input_count = len(records)
+    activity_records = [row for row in records if has_activity(row)]
+    activity_audit = {}
+    if activity_records:
+        class_only = [row for row in records if not has_activity(row)]
+        if task_type == "classification":
+            records, activity_audit = curate_activity_records(
+                activity_records, class_only_records=class_only, target_column="workspace_target_id",
+            )
+        else:
+            curated, activity_audit = curate_activity_records(activity_records, target_column="workspace_target_id")
+            records = class_only + curated
     prepared = []
-    excluded = 0
+    excluded = input_count - len(records)
     for row in records:
         smiles = row.get("curated_smiles") or row.get("smiles")
         molecule = Chem.MolFromSmiles(smiles) if isinstance(smiles, str) else None
@@ -36,6 +50,9 @@ def prepare_workspace_dataset(records: list[Mapping[str, Any]], *, task_type: st
             try:
                 label = float(value)
             except (TypeError, ValueError):
+                excluded += 1
+                continue
+            if not np.isfinite(label):
                 excluded += 1
                 continue
         else:
@@ -64,7 +81,7 @@ def prepare_workspace_dataset(records: list[Mapping[str, Any]], *, task_type: st
         raise ValueError("No valid labelled records remain after feature preparation")
     labels = [item["label"] for item in prepared]
     summary = {
-        "input_records": len(records),
+        "input_records": input_count,
         "prepared_records": len(prepared),
         "excluded_records": excluded,
         "task_type": task_type,
@@ -77,4 +94,6 @@ def prepare_workspace_dataset(records: list[Mapping[str, Any]], *, task_type: st
         "fingerprint": {"type": "Morgan", "radius": 3, "bits": 2048},
         "descriptor_names": ["MolWt", "MolLogP", "NumHDonors", "NumHAcceptors", "TPSA"],
     }
+    if activity_audit:
+        summary["activity_curation"] = activity_audit
     return {"summary": summary, "prepared_records": prepared}

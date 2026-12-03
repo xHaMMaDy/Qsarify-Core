@@ -37,7 +37,6 @@ sys.path.insert(0, str(BACKEND_DIR))
 from app import PROTEIN_MAP, DESCRIPTOR_NAMES  # noqa: E402
 from services.applicability_domain import pack_fingerprint_matrix, unpacked_bit_counts  # noqa: E402
 from experiments.run_benchmark import (  # noqa: E402
-    DEFAULT_ACTIVITY_THRESHOLD_NM,
     build_features,
     prepare_benchmark_frame,
 )
@@ -66,7 +65,7 @@ def main() -> None:
     parser.add_argument("--output-metadata", type=Path, required=True)
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--n-estimators", type=int, default=200)
-    parser.add_argument("--activity-threshold-nm", type=float, default=DEFAULT_ACTIVITY_THRESHOLD_NM)
+    parser.add_argument("--activity-threshold-nm", type=float, help="Override the saved activity cutoff in nM")
     args = parser.parse_args()
 
     input_path = args.input.resolve()
@@ -162,7 +161,7 @@ def main() -> None:
             "fit_scope": "full_deduplicated_positive_activity_case_study_table",
             "seed": args.seed,
             "n_estimators": args.n_estimators,
-            "activity_threshold_nm": args.activity_threshold_nm,
+            "activity_threshold_nm": feature_metadata["data_audit"]["activity_threshold_nm"],
             "row_count": int(len(X_scaled)),
             "class_distribution": {str(k): int(v) for k, v in y.value_counts().sort_index().items()},
             "input_sha256": sha256_file(input_path),

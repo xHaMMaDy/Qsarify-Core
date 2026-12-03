@@ -636,6 +636,83 @@ def test_process_data_reads_session_owned_upload_and_builds_features(tmp_path, m
     assert body["data_id"]
 
 
+def test_modelbench_recomputes_measured_labels_before_features(tmp_path, monkeypatch):
+    monkeypatch.setitem(qsarify_app.app.config, "UPLOAD_FOLDER", str(tmp_path))
+    fingerprints = qsarify_app.get_fingerprints
+    observed = []
+
+    def record_fingerprint(molecule, **kwargs):
+        observed.append(Chem.MolToSmiles(molecule))
+        return fingerprints(molecule, **kwargs)
+
+    monkeypatch.setattr(qsarify_app, "get_fingerprints", record_fingerprint)
+    measurements = pd.DataFrame({
+        "smiles": ["CCO", "CCN", "CCC", "CCC", "COC", "CCCl"],
+        "relation": [">", "<=", "=", ">", "=", "="],
+        "standard_value": [10000, 10000, 100, 10000, None, 0],
+        "standard_units": ["nM"] * 6,
+    })
+    legacy = measurements.assign(bioactivity_class=["Active", "Inactive"] * 3)
+    control = pd.DataFrame({"smiles": ["CCO", "CCN"], "activity_id": [1, 2],
+                            "bioactivity_class": ["Active", "Inactive"]})
+    with qsarify_app.app.test_client() as client:
+        for frame, labels in ((measurements, [0, 1]), (legacy, [0, 1]), (control, [1, 0])):
+            observed.clear()
+            uploaded = client.post("/api/training/upload", data={"files": (
+                io.BytesIO(frame.to_csv(index=False).encode()), "training.csv",
+            )})
+            assert uploaded.status_code == 200
+            if "standard_value" in frame:
+                assert uploaded.get_json()["previews"]["training.csv"]["data"][4]["standard_value"] is None
+            processed = client.post("/api/training/process-data", json={
+                "use_fingerprints": {"enabled": True, "radius": 2, "nbits": 8},
+            })
+            assert processed.status_code == 200
+            body = processed.get_json()
+            assert body["summary"]["processed_shape"] == [2, 8]
+            assert observed == ["CCO", "CCN"]
+            assert json.loads(qsarify_app.processed_data_store[body["data_id"]]["processed_data"]["y"])["data"] == labels
+
+
+def test_workspace_flask_curation_and_preparation_use_saved_cutoff(monkeypatch):
+    monkeypatch.setattr(qsarify_app, "SUPABASE_URL", "")
+    with qsarify_app.app.test_client() as client:
+        curated = client.post("/api/target-intelligence/dataset-curate", json={
+            "collection_config": {"threshold_nm": 500},
+            "records": [
+                {"smiles": "CCO", "standard_value": 500, "standard_relation": ">"},
+                {"smiles": "CCN", "standard_value": 750, "standard_relation": "="},
+            ],
+        })
+        assert curated.status_code == 200
+        body = curated.get_json()
+        assert body["summary"]["activity_threshold_nm"] == 500
+        assert [row["bioactivity_class"] for row in body["records"]] == ["Inactive", "Inactive"]
+        prepared = client.post("/api/target-intelligence/dataset-prepare", json={"records": body["records"]})
+        assert prepared.status_code == 200
+        assert prepared.get_json()["summary"]["label_counts"] == {"0": 2}
+
+
+def test_study_curation_preserves_pic50_control_for_regression(monkeypatch):
+    monkeypatch.setattr(qsarify_app, "SUPABASE_URL", "")
+    with qsarify_app.app.test_client() as client:
+        curated = client.post("/api/target-intelligence/dataset-curate", json={
+            "workspace_target_id": "00000000-0000-0000-0000-000000000030",
+            "records": [
+                {"smiles": "CCO", "standard_value": 100, "standard_relation": "="},
+                {"smiles": "CCN", "pIC50": 6.0},
+            ],
+        })
+        assert curated.status_code == 200
+        records = curated.get_json()["records"]
+        assert {row["smiles"]: row["pIC50"] for row in records} == {"CCO": 7.0, "CCN": 6.0}
+        prepared = client.post("/api/target-intelligence/dataset-prepare", json={
+            "records": records, "task_type": "regression",
+        })
+        assert prepared.status_code == 200
+        assert prepared.get_json()["summary"]["label_counts"] == {"6.0": 1, "7.0": 1}
+
+
 @pytest.mark.parametrize("target", ["MAO-B", "COX-2", "VISFATIN", "BACE1", "AChE"])
 def test_configured_alzheimer_targets_have_uniprot_mappings(target):
     assert target in qsarify_app.PROTEIN_MAP
@@ -700,3 +777,100 @@ def test_builtin_model_metadata_matches_prediction_contract():
     assert set(payload["training_fingerprints_by_target"]) == set(qsarify_app.PROTEIN_MAP)
     assert metadata["feature_metadata"]["data_audit"]["invalid_activity_rows"] == 55
     assert metadata["feature_metadata"]["data_audit"]["duplicate_rows_collapsed"] == 11006
+
+
+
+@pytest.mark.parametrize("second_value,expected_labels", [(25, [1, 1]), (20000, [1, 0])])
+@pytest.mark.parametrize("one_hot", [False, True])
+@pytest.mark.parametrize("proteins", [("T1", "T2"), ("00123", "123")])
+def test_modelbench_groups_canonical_structure_within_protein(tmp_path, monkeypatch, second_value, expected_labels, one_hot, proteins):
+    monkeypatch.setitem(qsarify_app.app.config, "UPLOAD_FOLDER", str(tmp_path))
+    first, second = proteins
+    csv = f"smiles,protein_id,standard_value,standard_relation\nCCO,{first},100,=\nC(C)O,{second},{second_value},=\n"
+    with qsarify_app.app.test_client() as client:
+        uploaded = client.post("/api/training/upload", data={"files": (io.BytesIO(csv.encode()), "proteins.csv")})
+        assert uploaded.status_code == 200
+        response = client.post("/api/training/process-data", json={
+            "use_fingerprints": {"enabled": True, "radius": 2, "nbits": 8},
+            "use_one_hot": one_hot,
+            "one_hot_column": "protein_id",
+        })
+    assert response.status_code == 200
+    body = response.get_json()
+    assert body["summary"]["processed_shape"] == [2, 10 if one_hot else 8]
+    assert body["summary"]["activity_curation"]["conflicting_duplicate_groups"] == 0
+    data = qsarify_app.processed_data_store[body["data_id"]]["processed_data"]
+    assert json.loads(data["y"])["data"] == expected_labels
+    if one_hot:
+        features = pd.read_json(io.StringIO(data["X"]), orient="split")
+        assert features[[f"protein_id_{first}", f"protein_id_{second}"]].values.tolist() == [[1, 0], [0, 1]]
+
+
+def test_modelbench_conflicting_mixed_upload_counts_exclusion_before_features(tmp_path, monkeypatch):
+    monkeypatch.setitem(qsarify_app.app.config, "UPLOAD_FOLDER", str(tmp_path))
+    fingerprints = qsarify_app.get_fingerprints
+    observed = []
+
+    def record_fingerprint(molecule, **kwargs):
+        observed.append(Chem.MolToSmiles(molecule))
+        return fingerprints(molecule, **kwargs)
+
+    monkeypatch.setattr(qsarify_app, "get_fingerprints", record_fingerprint)
+    measured = b"smiles,protein_id,standard_value,standard_relation\nCCO,T1,25,=\n"
+    conflicting = b"smiles,protein_id,bioactivity_class\nC(C)O,T1,Inactive\n"
+    controls = b"CCN,T1,Active\nCCO,T2,Inactive\n"
+    with qsarify_app.app.test_client() as client:
+        for labels, expected_status, labels_expected in ((conflicting + controls, 200, [1, 0]), (conflicting, 400, [])):
+            observed.clear()
+            upload = client.post("/api/training/upload", data={"files": [
+                (io.BytesIO(measured), "measured.csv"), (io.BytesIO(labels), "labels.csv"),
+            ]})
+            assert upload.status_code == 200
+            response = client.post("/api/training/process-data", json={
+                "use_fingerprints": {"enabled": True, "radius": 2, "nbits": 8},
+            })
+            assert response.status_code == expected_status
+            body = response.get_json()
+            audit = body["summary"]["activity_curation"]
+            assert audit["conflicting_duplicate_groups"] == 1
+            assert audit["conflicting_duplicate_rows"] == 2
+            if expected_status == 200:
+                assert observed == ["CCN", "CCO"]
+                data = qsarify_app.processed_data_store[body["data_id"]]["processed_data"]
+                assert json.loads(data["y"])["data"] == labels_expected
+            else:
+                assert observed == []
+
+
+@pytest.mark.parametrize("extension", ["csv", "xlsx"])
+def test_modelbench_mixed_upload_reconciles_numeric_protein_id(tmp_path, monkeypatch, extension):
+    monkeypatch.setitem(qsarify_app.app.config, "UPLOAD_FOLDER", str(tmp_path))
+    measured = io.BytesIO()
+    frame = pd.DataFrame({"smiles": ["CCO"], "protein_id": [123], "standard_value": [25], "standard_relation": ["="]})
+    if extension == "csv":
+        measured.write(frame.to_csv(index=False).encode())
+    else:
+        pytest.importorskip("openpyxl")
+        frame.to_excel(measured, index=False, engine="openpyxl")
+    measured.seek(0)
+    labels = io.BytesIO(b"smiles,protein_id,bioactivity_class\nC(C)O,123,Inactive\nCCN,T2,Active\n")
+    with qsarify_app.app.test_client() as client:
+        upload = client.post("/api/training/upload", data={"files": [
+            (measured, f"measured.{extension}"), (labels, "labels.csv"),
+        ]})
+        assert upload.status_code == 200
+        assert upload.get_json()["previews"][f"measured.{extension}"]["data"][0]["protein_id"] == "123"
+        response = client.post("/api/training/process-data", json={
+            "use_fingerprints": {"enabled": True, "radius": 2, "nbits": 8},
+            "use_one_hot": True,
+            "one_hot_column": "protein_id",
+        })
+    assert response.status_code == 200
+    body = response.get_json()
+    audit = body["summary"]["activity_curation"]
+    assert audit["conflicting_duplicate_groups"] == 1
+    assert audit["conflicting_duplicate_rows"] == 2
+    assert body["summary"]["processed_shape"] == [1, 9]
+    data = qsarify_app.processed_data_store[body["data_id"]]["processed_data"]
+    assert json.loads(data["y"])["data"] == [1]
+    assert "protein_id_T2" in json.loads(data["X"])["columns"]

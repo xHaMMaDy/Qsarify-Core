@@ -24,6 +24,7 @@ BACKEND_DIR = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(BACKEND_DIR))
 
 import app  # noqa: E402
+from services.activity_curation import activity_policy_metadata  # noqa: E402
 
 
 KNOWN_TARGETS = {
@@ -97,7 +98,6 @@ def build_manifest(activity_type: str, threshold_nm: float) -> dict:
                 "data_validity_comment",
             ],
             },
-            "assay_qualifier_policy": "ChEMBL activity qualifiers and assay-context metadata are retained in source rows when available but are not harmonised for the pooled benchmark.",
             "database_version_policy": "ChEMBL API release is not pinned; retrieval timestamp and per-file SHA-256 checksums define the archived snapshot.",
         },
         "analysis_policy": {
@@ -105,8 +105,7 @@ def build_manifest(activity_type: str, threshold_nm: float) -> dict:
             "positive_standard_value_required": True,
             "smiles_policy": "RDKit parse and canonicalize; invalid structures excluded",
             "duplicate_key": "target_name + canonical_smiles",
-            "duplicate_policy": "median standard_value per target/compound, then reapply the 10000 nM threshold",
-            "conflicting_binary_labels": "resolved by the median standard_value rather than choosing a row",
+            **activity_policy_metadata(),
         },
         "targets": [],
     }

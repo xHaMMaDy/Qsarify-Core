@@ -1,0 +1,23 @@
+# B1 activity qualifier follow-up
+
+## Scientific evidence
+
+The corrected scientific tables are archived under `benchmark-repeated-scaffold/` (Table 3) and `bindingdb/` (Table 4). See `label_reconciliation.json` for the input hashes and before-and-after group counts. The archived corrected runs used a 10,000 nM cutoff. The follow-up verifies saved cutoffs, target identity, endpoint compatibility and agreement across measured and class-only inputs.
+
+The follow-up reran reconciliation with RDKit 2026.03.1, pandas 3.0.3, NumPy 2.4.4 and scikit-learn 1.8.0. All three input hashes, the reconstructed pooled digest, and every archived audit and label transition matched. The pooled reconciliation records 1,011 Active-to-Inactive changes and 834 exclusions. An earlier run with the default local package versions retained six additional Active groups under both policies in the pooled and ChEMBL training inputs. Tables 3 and 4 retain their archived model evaluations.
+
+`pooled_with_relations.csv` is the reconstructed **raw benchmark input**. Its `bioactivity_class` and `pIC50` columns are legacy values retained for reconciliation. They include 1,130 rows reported as `> 10000 nM` still labelled Active with populated `pIC50`, and 55 rows with missing or non-positive values still labelled Inactive. Training on this file requires rerunning activity curation on `standard_value`, `standard_relation` and the source fields. A training-ready export has one row per retained group, recomputed classes, a point estimate where supported, and the source measurements for reimport.
+
+The archived sensitivity, response permutation, cross-target, bundled-predictor and docking-linked results retain their original analysis provenance. Figure 4 still needs regeneration from the corrected seed summary.
+
+## Application evidence
+
+The local six-row Flask fixture produced CCO Inactive and CCN Active, both with null `pIC50`. The audit recorded one conflicting group, one missing activity and one non-positive activity. The background collector retained all six raw observations. The local browser stream regression confirmed that the Data Collection results route preserves the complete terminal frame, including the audit. The local CSV suite also passed. The staging stream, download and Study collection check is pending.
+
+ModelBench generated the same two feature records from measured uploads with classes omitted or deliberately set to the wrong values. The standalone class-only control retained its supplied labels. CCO measurements of 100 nM for T1 and 25 nM for T2 produced two Active feature rows. Changing T2 to 20,000 nM produced one Active and one Inactive row. Both cases retained two rows with target encoding enabled and disabled, including when the two identifiers were `00123` and `123`. With measured `CCO,123,25,=` in a CSV or Excel file and explicit Inactive `C(C)O,123` in a separate CSV, the audit counted one conflict involving two observations. The unrelated Active `CCN,T2` was the only feature row.
+
+The Study `/curate` proxy forwarded `collection_config.threshold_nm` to Flask. The local `/curate` and `/prepare` regression persisted two Inactive records for `CCO > 500` and `CCN = 750` and reported `label_counts = {"0": 2}`. Offline reimport recorded the saved 500 nM cutoff in the manifest. The explicit 10,000 nM override was also recorded. Job regressions rejected a measured Ki dataset paired with measured IC50 or with class-only IC50 specified in `collection_config.activity_type`, before feature generation.
+
+Study curation and training use the owning Study target even when only one source row includes a UniProt ID. The partially annotated fixture excluded one contradictory CCO group with two observations. Curation, classification preparation and the training loader retained one Active CCN. A separate two-dataset fixture persisted the conflict audit under `result_summary.activity_curation`, including when all groups were excluded and the run failed. Regression preparation retained measured CCO with pIC50 7.0 and standalone CCN with pIC50 6.0.
+
+The mixed-source CCO export retains the 750 nM source in `activity_measurements` and the explicit Active label in `activity_class_evidence`. At 500 nM, raw and reimported records both excluded one group with two conflicting observations. This held for the `=` measurement and for a `>` bound that was inconclusive at export time. The local tests checked curated JSON, JSON-encoded CSV fields and the offline benchmark loader. For flat ModelBench uploads, class-only data are supplied in a separate file. Empty values in a measured file are handled as missing measurements.

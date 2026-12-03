@@ -38,7 +38,6 @@ sys.path.insert(0, str(BACKEND_DIR))
 from app import get_models  # noqa: E402
 from services.evaluation import calculate_classification_metrics  # noqa: E402
 from experiments.run_benchmark import (  # noqa: E402
-    DEFAULT_ACTIVITY_THRESHOLD_NM,
     DEFAULT_DESCRIPTOR_NAMES,
     build_features,
     portable_project_path,
@@ -54,7 +53,6 @@ def run_target_holdout(input_path: Path, output_dir: Path, seed: int, n_estimato
     clean, audit = prepare_benchmark_frame(
         frame,
         one_hot_column="target_name",
-        activity_threshold_nm=DEFAULT_ACTIVITY_THRESHOLD_NM,
     )
     if "target_name" not in clean.columns:
         raise ValueError("Target holdout requires a target_name column")
@@ -71,7 +69,6 @@ def run_target_holdout(input_path: Path, output_dir: Path, seed: int, n_estimato
         split_test_size=0.2,
         split_seed=seed,
         split_strategy="random",
-        activity_threshold_nm=DEFAULT_ACTIVITY_THRESHOLD_NM,
     )
     targets = clean.loc[features.index, "target_name"].astype(str)
     results: list[dict] = []
@@ -132,7 +129,7 @@ def run_target_holdout(input_path: Path, output_dir: Path, seed: int, n_estimato
             "fingerprint_radius": 3,
             "fingerprint_bits": 2048,
             "descriptors": DEFAULT_DESCRIPTOR_NAMES,
-            "activity_threshold_nm": DEFAULT_ACTIVITY_THRESHOLD_NM,
+            "activity_threshold_nm": audit["activity_threshold_nm"],
             "imputer_strategy": "mean fitted on each target-specific training partition",
         },
         "data_audit": audit,

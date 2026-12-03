@@ -48,12 +48,18 @@ if PROJECT_ROOT.name.lower() == "source":
 sys.path.insert(0, str(BACKEND_DIR))
 
 from app import calculate_descriptors, get_fingerprints, get_models  # noqa: E402
+from services.activity_curation import (  # noqa: E402
+    DEFAULT_ACTIVITY_THRESHOLD_NM,
+    TARGET_IDENTITY_FIELDS,
+    activity_threshold,
+    curate_activity_records,
+    has_activity,
+)
 from services.curation import curate_smiles  # noqa: E402
 from services.evaluation import calculate_classification_metrics  # noqa: E402
 
 
 DEFAULT_DESCRIPTOR_NAMES = ["MolWt", "MolLogP", "NumHDonors", "NumHAcceptors", "TPSA"]
-DEFAULT_ACTIVITY_THRESHOLD_NM = 10000.0
 DEFAULT_MODELS = [
     "LogisticRegression",
     "RandomForestClassifier",
@@ -75,113 +81,108 @@ def canonical_smiles(value):
     return Chem.MolToSmiles(molecule, canonical=True) if molecule is not None else None
 
 
+def load_benchmark_input(path: Path) -> pd.DataFrame | list[dict]:
+    """Read a CSV or a saved workspace dataset with its collection cutoff."""
+    if path.suffix.lower() != ".json":
+        return pd.read_csv(path, low_memory=False)
+    dataset = json.loads(path.read_text(encoding="utf-8"))
+    if not isinstance(dataset, dict) or not isinstance(dataset.get("records"), list) or not all(
+        isinstance(row, dict) for row in dataset["records"]
+    ):
+        raise ValueError("Workspace input must contain a records array of objects.")
+    config = dataset.get("collection_config", {})
+    if not isinstance(config, dict):
+        raise ValueError("collection_config must be an object.")
+    saved_cutoff = config.get("threshold_nm")
+    return [
+        {**row, "activity_threshold_nm": saved_cutoff}
+        if has_activity(row) and row.get("activity_threshold_nm") is None and saved_cutoff is not None else row
+        for row in dataset["records"]
+    ]
+
+
 def prepare_benchmark_frame(
-    frame: pd.DataFrame,
+    frame: pd.DataFrame | list[dict],
     *,
     one_hot_column: str | None,
-    activity_threshold_nm: float = DEFAULT_ACTIVITY_THRESHOLD_NM,
+    activity_threshold_nm: float | None = None,
 ) -> tuple[pd.DataFrame, dict]:
-    """Apply deterministic QSAR record cleaning and duplicate handling.
-
-    ChEMBL activity exports can contain repeated measurements for one
-    target/compound pair and occasional measurements on opposite sides of a
-    binary threshold. For datasets with numeric ``standard_value`` in nM, the
-    repeated measurements are represented by their median and the class is
-    recomputed from the configured threshold. This avoids duplicate leakage
-    and does not choose an arbitrary measurement. For generic labelled files
-    without ``standard_value``, consistent duplicates are collapsed and
-    conflicting groups are excluded as ambiguous.
-    """
-    required = {"smiles", "bioactivity_class"}
-    missing = required - set(frame.columns)
-    if missing:
-        raise ValueError(f"Input is missing required columns: {sorted(missing)}")
-
-    working = frame.copy()
-    audit = {
-        "input_rows": int(len(working)),
-        "invalid_label_rows": 0,
-        "invalid_activity_rows": 0,
-        "invalid_smiles_rows": 0,
-        "rows_after_activity_filter": int(len(working)),
-        "rows_after_smiles_filter": 0,
-        "duplicate_groups_collapsed": 0,
-        "duplicate_rows_collapsed": 0,
-        "conflicting_duplicate_groups": 0,
-        "conflicting_duplicate_rows": 0,
-        "ambiguous_groups_dropped": 0,
-        "ambiguous_rows_dropped": 0,
-        "duplicate_policy": "median standard_value per target/compound when available; otherwise drop conflicting groups",
-        "activity_threshold_nm": float(activity_threshold_nm),
-    }
-
-    valid_labels = working["bioactivity_class"].isin(["Active", "Inactive"])
-    audit["invalid_label_rows"] = int((~valid_labels).sum())
-    working = working.loc[valid_labels].copy()
-
-    if "standard_units" in working.columns:
-        units = working["standard_units"].astype("string").str.strip().str.lower()
-        invalid_units = units.notna() & (units != "nm")
-        if invalid_units.any():
-            raise ValueError("Benchmark input contains non-nM standard_units; convert units before evaluation.")
-
-    has_numeric_activity = "standard_value" in working.columns
-    if has_numeric_activity:
-        activity = pd.to_numeric(working["standard_value"], errors="coerce")
-        valid_activity = activity.notna() & np.isfinite(activity) & (activity > 0)
-        audit["invalid_activity_rows"] = int((~valid_activity).sum())
-        working = working.loc[valid_activity].copy()
-        working["_activity_numeric"] = activity.loc[valid_activity].astype(float)
-    audit["rows_after_activity_filter"] = int(len(working))
-
-    working["_canonical_smiles"] = working["smiles"].map(canonical_smiles)
-    valid_smiles = working["_canonical_smiles"].notna()
-    audit["invalid_smiles_rows"] = int((~valid_smiles).sum())
-    working = working.loc[valid_smiles].copy()
-    audit["rows_after_smiles_filter"] = int(len(working))
-    if working.empty:
-        raise ValueError("No valid labelled molecules remain after activity and SMILES validation.")
-
-    # Target identity is part of the biological observation, not merely a
-    # feature choice. Preserve target-specific records even when a caller
-    # deliberately disables target one-hot encoding for an ablation.
-    dedup_column = one_hot_column
-    if dedup_column is None and "target_name" in working.columns:
-        dedup_column = "target_name"
-    group_columns = ["_canonical_smiles"]
-    if dedup_column:
-        if dedup_column not in working.columns:
-            raise ValueError(f"Deduplication/one-hot column '{dedup_column}' is not present in the input.")
-        group_columns.insert(0, dedup_column)
-    audit["dedup_group_columns"] = list(group_columns)
-
-    working["_dedup_group"] = working.groupby(group_columns, dropna=False, sort=False).ngroup()
-    group_sizes = working.groupby("_dedup_group", sort=False).size()
-    label_counts = working.groupby("_dedup_group", sort=False)["bioactivity_class"].nunique(dropna=False)
-    audit["duplicate_groups_collapsed"] = int((group_sizes > 1).sum())
-    audit["duplicate_rows_collapsed"] = int((group_sizes - 1).clip(lower=0).sum())
-    audit["conflicting_duplicate_groups"] = int((label_counts > 1).sum())
-    audit["conflicting_duplicate_rows"] = int(group_sizes[label_counts > 1].sum())
-
-    representatives = working.drop_duplicates("_dedup_group", keep="first").copy()
-    if has_numeric_activity:
-        medians = working.groupby("_dedup_group", sort=False)["_activity_numeric"].median()
-        representatives["_activity_numeric"] = representatives["_dedup_group"].map(medians)
-        representatives["standard_value"] = representatives["_activity_numeric"]
-        representatives["bioactivity_class"] = np.where(
-            representatives["_activity_numeric"] <= activity_threshold_nm,
-            "Active",
-            "Inactive",
-        )
-        representatives["pIC50"] = -np.log10(representatives["_activity_numeric"] * 1e-9)
+    """Curate activity tables or collapse consistent legacy class-only rows."""
+    if isinstance(frame, pd.DataFrame):
+        raw = frame.astype(object).where(frame.notna(), None).to_dict("records")
     else:
-        ambiguous_groups = label_counts[label_counts > 1].index
-        audit["ambiguous_groups_dropped"] = int(len(ambiguous_groups))
-        audit["ambiguous_rows_dropped"] = int(group_sizes.loc[ambiguous_groups].sum()) if len(ambiguous_groups) else 0
-        representatives = representatives[~representatives["_dedup_group"].isin(ambiguous_groups)].copy()
+        raw, frame = frame, pd.DataFrame(frame)
+    if "smiles" not in frame:
+        raise ValueError("Input is missing required column: smiles")
 
+    measured, class_only = [], []
+    for index, row in zip(frame.index, raw):
+        if has_activity(row):
+            units = row.get("standard_units")
+            if units is not None and str(units).strip().lower() != "nm":
+                raise ValueError("Benchmark input contains non-nM standard_units; convert units before evaluation.")
+            measured.append({**row, "_benchmark_index": index})
+        else:
+            class_only.append({**row, "_benchmark_index": index})
+
+    dedup_column = "target_name" if "target_name" in frame else one_hot_column
+    if measured and "target_name" not in frame:
+        dedup_column = next((column for column in TARGET_IDENTITY_FIELDS if column in frame), dedup_column)
+    if dedup_column and dedup_column not in frame:
+        raise ValueError(f"Deduplication column '{dedup_column}' is not present in the input.")
+    group_columns = [dedup_column, "_canonical_smiles"] if dedup_column else ["_canonical_smiles"]
+
+    if measured:
+        rows, audit = curate_activity_records(
+            measured, class_only_records=class_only, target_column=dedup_column, threshold_nm=activity_threshold_nm,
+        )
+        audit["dedup_group_columns"] = group_columns
+        representatives = pd.DataFrame(rows).set_index("_benchmark_index") if rows else frame.iloc[:0].copy()
+        representatives.index.name = frame.index.name
+        if class_only:
+            representatives = representatives.sort_index()
+    else:
+        if "bioactivity_class" not in frame:
+            raise ValueError("Input is missing required column: bioactivity_class")
+        representatives, audit = prepare_labelled_benchmark_frame(frame, group_columns)
+        audit.update(
+            invalid_activity_rows=0,
+            dedup_group_columns=group_columns,
+            duplicate_policy="Collapse consistent pre-labelled duplicates; drop conflicting groups.",
+            activity_threshold_nm=activity_threshold(activity_threshold_nm),
+        )
+    if representatives.empty:
+        raise ValueError("No valid labelled molecules remain after activity and SMILES validation.")
+    return representatives, audit
+
+
+def prepare_labelled_benchmark_frame(frame: pd.DataFrame, group_columns: list[str]) -> tuple[pd.DataFrame, dict]:
+    labels = frame.get("bioactivity_class", pd.Series(index=frame.index, dtype=object))
+    working = frame.loc[labels.isin(["Active", "Inactive"])].copy()
+    rows_after_label_filter = len(working)
+    working["_canonical_smiles"] = working["smiles"].map(canonical_smiles)
+    working = working.loc[working["_canonical_smiles"].notna()].copy()
+    groups = working.groupby(group_columns, dropna=False, sort=False)
+    working["_dedup_group"] = groups.ngroup()
+    sizes = groups.size()
+    conflicts = groups["bioactivity_class"].nunique() > 1 if "bioactivity_class" in working else sizes.astype(bool)
+    conflict_groups = set(np.flatnonzero(conflicts.to_numpy()))
+    representatives = working.loc[~working["_dedup_group"].isin(conflict_groups)].drop_duplicates("_dedup_group").copy()
     representatives["smiles"] = representatives["_canonical_smiles"]
-    return representatives.drop(columns=["_canonical_smiles", "_dedup_group", "_activity_numeric"], errors="ignore"), audit
+    audit = {
+        "input_rows": len(frame),
+        "invalid_label_rows": len(frame) - rows_after_label_filter,
+        "invalid_smiles_rows": rows_after_label_filter - len(working),
+        "rows_after_activity_filter": rows_after_label_filter,
+        "rows_after_smiles_filter": len(working),
+        "duplicate_groups_collapsed": int(((sizes > 1) & ~conflicts).sum()),
+        "duplicate_rows_collapsed": int((sizes[~conflicts] - 1).sum()),
+        "conflicting_duplicate_groups": int(conflicts.sum()),
+        "conflicting_duplicate_rows": int(sizes[conflicts].sum()),
+        "ambiguous_groups_dropped": int(conflicts.sum()),
+        "ambiguous_rows_dropped": int(sizes[conflicts].sum()),
+    }
+    return representatives.drop(columns=["_canonical_smiles", "_dedup_group"]), audit
 
 
 def sha256_file(path: Path) -> str:
@@ -230,7 +231,7 @@ def get_split_indices(
 
 
 def build_features(
-    frame: pd.DataFrame,
+    frame: pd.DataFrame | list[dict],
     *,
     fingerprint_type: str,
     fingerprint_radius: int,
@@ -240,7 +241,7 @@ def build_features(
     split_test_size: float,
     split_seed: int,
     split_strategy: str,
-    activity_threshold_nm: float = DEFAULT_ACTIVITY_THRESHOLD_NM,
+    activity_threshold_nm: float | None = None,
     use_fingerprints: bool = True,
     use_descriptors: bool = True,
 ) -> tuple[pd.DataFrame, pd.Series, dict]:
@@ -430,12 +431,10 @@ def run_benchmark(args: argparse.Namespace) -> dict:
     input_path = Path(args.input).resolve()
     output_dir = Path(args.output).resolve()
     output_dir.mkdir(parents=True, exist_ok=True)
-    # Read the complete table before type inference so mixed optional metadata
-    # columns do not emit chunked-parser warnings or vary with file size.
-    frame = pd.read_csv(input_path, low_memory=False)
+    frame = load_benchmark_input(input_path)
     descriptor_names = [item.strip() for item in args.descriptors.split(",") if item.strip()]
     models_requested = [item.strip() for item in args.models.split(",") if item.strip()]
-    activity_threshold_nm = float(getattr(args, "activity_threshold_nm", DEFAULT_ACTIVITY_THRESHOLD_NM))
+    activity_threshold_nm = getattr(args, "activity_threshold_nm", None)
     use_fingerprints = bool(getattr(args, "use_fingerprints", True))
     use_descriptors = bool(getattr(args, "use_descriptors", True))
 
@@ -508,7 +507,7 @@ def run_benchmark(args: argparse.Namespace) -> dict:
             "split_strategy": args.split_strategy,
             "imputer_strategy": args.imputer_strategy,
             "resampling": args.resampling,
-            "activity_threshold_nm": activity_threshold_nm,
+            "activity_threshold_nm": feature_metadata["data_audit"]["activity_threshold_nm"],
             "use_fingerprints": use_fingerprints,
             "use_descriptors": use_descriptors,
         },
@@ -524,6 +523,8 @@ def run_benchmark(args: argparse.Namespace) -> dict:
             "rdkit": rdBase.rdkitVersion,
         },
     }
+    if "activity_thresholds_nm" in feature_metadata["data_audit"]:
+        manifest["configuration"]["activity_thresholds_nm"] = feature_metadata["data_audit"]["activity_thresholds_nm"]
     (output_dir / "manifest.json").write_text(json.dumps(manifest, indent=2, sort_keys=True), encoding="utf-8")
     (output_dir / "results.json").write_text(json.dumps(results, indent=2, sort_keys=True, default=str), encoding="utf-8")
     return {"manifest": manifest, "results": results}
@@ -531,7 +532,7 @@ def run_benchmark(args: argparse.Namespace) -> dict:
 
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--input", required=True, help="CSV with smiles and bioactivity_class columns")
+    parser.add_argument("--input", required=True, help="Activity or class-labelled CSV, or a saved workspace dataset JSON")
     parser.add_argument("--output", required=True, help="Directory for manifest, results, and optional models")
     parser.add_argument("--models", default=",".join(DEFAULT_MODELS))
     parser.add_argument("--fingerprint-type", default="Morgan", choices=["Morgan", "RDKit", "Topological"])
@@ -543,7 +544,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--split-strategy", choices=["random", "scaffold"], default="random")
     parser.add_argument("--imputer-strategy", choices=["mean", "median", "most_frequent", "constant", "drop"], default="mean")
-    parser.add_argument("--activity-threshold-nm", type=float, default=DEFAULT_ACTIVITY_THRESHOLD_NM)
+    parser.add_argument("--activity-threshold-nm", type=float, help="Override the saved activity cutoff in nM")
     parser.add_argument("--no-fingerprints", dest="use_fingerprints", action="store_false")
     parser.add_argument("--no-descriptors", dest="use_descriptors", action="store_false")
     parser.set_defaults(use_fingerprints=True, use_descriptors=True)

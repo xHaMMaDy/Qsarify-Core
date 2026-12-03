@@ -13,6 +13,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Mapping
 
+from .activity_curation import activity_measurements, curate_activity_records, endpoint_identity, has_activity
+from .dataset_curation import curate_dataset
 from .target_intelligence_jobs import SupabaseWorkerStore
 from .workspace_training import MODEL_NAMES, train_workspace_dataset
 
@@ -65,7 +67,9 @@ def _target_identity(target: Mapping[str, Any]) -> str:
     return str(identifiers.get("uniprot") or target.get("target_key") or target.get("id") or "")
 
 
-def _load_training_inputs(store: SupabaseWorkerStore, run: Mapping[str, Any]) -> list[dict[str, Any]]:
+def _load_training_inputs(
+    store: SupabaseWorkerStore, run: Mapping[str, Any],
+) -> tuple[list[dict[str, Any]], dict[str, Any]]:
     dataset_ids = [str(value) for value in (run.get("dataset_ids") or []) if isinstance(value, str)]
     if not dataset_ids:
         raise ValueError("Training run contains no dataset IDs")
@@ -81,6 +85,9 @@ def _load_training_inputs(store: SupabaseWorkerStore, run: Mapping[str, Any]) ->
     }) or []
     target_by_id = {str(row["id"]): row for row in targets}
     prepared: list[dict[str, Any]] = []
+    activity_records: list[dict[str, Any]] = []
+    response_endpoints: dict[str, set[str]] = {}
+    classification = run.get("task_type") != "regression"
     relevant_keys = ("curated_smiles", "smiles", "label", "bioactivity_class", "pIC50", "scaffold")
     for dataset in datasets:
         if dataset.get("status") != "ready_for_training":
@@ -88,18 +95,70 @@ def _load_training_inputs(store: SupabaseWorkerStore, run: Mapping[str, Any]) ->
         target = target_by_id.get(str(dataset.get("workspace_target_id")))
         if not target:
             raise ValueError("Training dataset target ownership could not be verified")
-        records = dataset.get("curated_records") if isinstance(dataset.get("curated_records"), list) else dataset.get("records") or []
+        raw_records = dataset.get("records") or []
+        records = dataset.get("curated_records") if isinstance(dataset.get("curated_records"), list) else raw_records
+        raw_measurements = [row for row in raw_records if isinstance(row, Mapping) and has_activity(row)]
+        if raw_measurements:
+            raw_labels = [row for row in raw_records if isinstance(row, Mapping) and not has_activity(row)]
+            if not classification:
+                raw_labels, _ = curate_dataset(raw_labels)
+            records = raw_labels + raw_measurements
+        config = dataset.get("collection_config") or {}
+        threshold = config.get("threshold_nm")
         identity = _target_identity(target)
+        response = str(target["id"]) if run.get("architecture") == "separate_models" else "pooled"
+        endpoints = response_endpoints.setdefault(response, set())
         for record in records:
-            if isinstance(record, Mapping):
-                item = {key: record.get(key) for key in relevant_keys if key in record}
-                item.setdefault("target_identity", identity)
-                item.setdefault("workspace_target_id", target["id"])
-                item.setdefault("target_key", target.get("target_key"))
+            if not isinstance(record, Mapping):
+                continue
+            if has_activity(record):
+                standard_type = record.get("standard_type") or config.get("activity_type")
+                try:
+                    measurements = activity_measurements(record)
+                except ValueError:
+                    continue  # Malformed measured records cannot supply a training label.
+                for value in [standard_type, *(source.get("standard_type") for source in measurements)]:
+                    if endpoint := endpoint_identity(value):
+                        endpoints.add(endpoint)
+                row_cutoff = record.get("activity_threshold_nm")
+                activity_records.append({
+                    **record,
+                    "standard_type": standard_type,
+                    "target_identity": identity,
+                    "workspace_target_id": target["id"],
+                    "target_key": target.get("target_key"),
+                    "activity_threshold_nm": threshold if row_cutoff is None else row_cutoff,
+                })
+            else:
+                item = {key: record[key] for key in relevant_keys if key in record}
+                item.update(
+                    target_identity=identity, workspace_target_id=target["id"], target_key=target.get("target_key"),
+                )
+                if classification and item.get("label") in (0, 1, "0", "1"):
+                    item["bioactivity_class"] = "Active" if int(item["label"]) == 1 else "Inactive"
+                if classification:
+                    contributes = item.get("bioactivity_class") in ("Active", "Inactive")
+                else:
+                    contributes = item.get("label", item.get("pIC50")) is not None
+                if contributes and (item.get("curated_smiles") or item.get("smiles")):
+                    if endpoint := endpoint_identity(config.get("activity_type")):
+                        endpoints.add(endpoint)
                 prepared.append(item)
-    if not prepared:
-        raise ValueError("Selected datasets contain no training records")
-    return prepared
+        if len(endpoints) > 1:
+            raise ValueError("Selected datasets contain incompatible activity endpoints for one training response.")
+    activity_audit = {}
+    if activity_records:
+        curated, activity_audit = curate_activity_records(
+            activity_records, class_only_records=prepared if classification else (), target_column="workspace_target_id",
+        )
+        if classification:
+            prepared = []
+        for row in curated:
+            prepared.append({
+                key: row[key] for key in (*relevant_keys, "target_identity", "workspace_target_id", "target_key")
+                if key in row
+            })
+    return prepared, activity_audit
 
 
 def _safe_result(result: Mapping[str, Any]) -> dict[str, Any]:
@@ -143,6 +202,7 @@ def process_training_run(run_id: str, store: SupabaseWorkerStore | None = None) 
     claimed = _claim(store, run_id)
     if not claimed:
         return _run(store, run_id) or {"id": run_id, "status": "skipped"}
+    audit_summary = {}
     try:
         _check_cancel(store, run_id)
         architecture = str(claimed.get("architecture") or "")
@@ -150,7 +210,11 @@ def process_training_run(run_id: str, store: SupabaseWorkerStore | None = None) 
         model_names = [str(value) for value in (claimed.get("model_names") or []) if isinstance(value, str)]
         if task_type not in {"classification", "regression"} or architecture not in {"separate_models", "pooled_multitarget", "both"} or not model_names or any(value not in MODEL_NAMES for value in model_names):
             raise ValueError("Training run settings failed deterministic validation")
-        records = _load_training_inputs(store, claimed)
+        records, activity_audit = _load_training_inputs(store, claimed)
+        if activity_audit:
+            audit_summary["activity_curation"] = activity_audit
+        if not records:
+            raise ValueError("Selected datasets contain no training records")
         identities = sorted({str(row.get("target_identity") or "") for row in records if row.get("target_identity")})
         if architecture in {"pooled_multitarget", "both"} and len(identities) < 2:
             raise ValueError("Pooled training requires at least two selected target identities")
@@ -208,7 +272,7 @@ def process_training_run(run_id: str, store: SupabaseWorkerStore | None = None) 
                 })
         saved = store.request("POST", "ti_model_artifacts", payload=artifact_rows) or []
         artifact_ids = [row.get("id") for row in saved if row.get("id")]
-        summary = {"architecture": architecture, "task_type": task_type, "target_identities": identities, "groups": summaries}
+        summary = {"architecture": architecture, "task_type": task_type, "target_identities": identities, "groups": summaries, **audit_summary}
         if architecture == "both":
             for child in children:
                 _set_child_status(store, str(child["id"]), "completed", progress_percent=100, completed_at=_now(), last_error=None)
@@ -217,7 +281,10 @@ def process_training_run(run_id: str, store: SupabaseWorkerStore | None = None) 
     except TrainingCancelled:
         return _run(store, run_id) or {"id": run_id, "status": "cancelled"}
     except Exception as exc:
-        _update(store, run_id, {"status": "failed", "progress_stage": "failed", "progress_percent": 100, "completed_at": _now(), "last_error": str(exc)[:500], "warnings": [{"code": "training_failure", "message": str(exc)[:500]}]})
+        failure = {"status": "failed", "progress_stage": "failed", "progress_percent": 100, "completed_at": _now(), "last_error": str(exc)[:500], "warnings": [{"code": "training_failure", "message": str(exc)[:500]}]}
+        if audit_summary:
+            failure["result_summary"] = audit_summary
+        _update(store, run_id, failure)
         raise
 
 

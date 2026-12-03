@@ -1,4 +1,5 @@
 import importlib
+import json
 
 from services.workspace_collection_jobs import process_collection_job
 
@@ -53,20 +54,54 @@ class FakeStore:
         raise AssertionError(f"Unexpected store call: {method} {path} {params} {payload}")
 
 
-def test_collection_job_persists_hashed_dataset(monkeypatch):
+def test_collection_stream_curates_groups_and_job_keeps_six_raw_rows(monkeypatch):
     app = importlib.import_module("app")
-    monkeypatch.setattr(app, "get_target", lambda _uniprot: {"target_chembl_id": "CHEMBL-T1"})
-    monkeypatch.setattr(app, "get_all_bioactivities", lambda *_args: iter([[{"molecule_chembl_id": "CHEMBL1", "standard_value": 10, "standard_units": "nM"}]]))
-    monkeypatch.setattr(app, "get_all_molecules_concurrently", lambda *_args: iter([{"CHEMBL1": {"molecule_structures": {"canonical_smiles": "CCO"}, "molecule_properties": {}}}]))
-    monkeypatch.setattr(app, "process_and_merge_data", lambda activities, molecules, threshold: [{"smiles": "CCO", "standard_value": activities[0]["standard_value"], "threshold": threshold}])
+    measurements = [
+        ("CCO", ">", 10000), ("CCN", "<=", 10000), ("CCC", "=", 100),
+        ("CCC", ">", 10000), ("COC", "=", None), ("CCCl", "=", 0),
+    ]
+    activities = [
+        {"activity_id": i, "molecule_chembl_id": smiles, "standard_value": value,
+         "standard_units": "nM", "relation": relation, "standard_type": "IC50"}
+        for i, (smiles, relation, value) in enumerate(measurements, 1)
+    ]
+    molecules = {smiles: {"molecule_structures": {"canonical_smiles": smiles}} for smiles, _, _ in measurements}
+    molecules["CCO"]["molecule_properties"] = {"mw_freebase": "46"}
+    monkeypatch.setattr(app, "get_target", lambda _uniprot: {"target_chembl_id": "CHEMBL-T1", "pref_name": "Synthetic target"})
+    monkeypatch.setattr(app, "get_all_bioactivities", lambda *_args: iter([activities]))
+    monkeypatch.setattr(app, "get_all_molecules_concurrently", lambda *_args: iter([molecules]))
+
+    with app.app.test_client() as client:
+        response = client.get("/api/chembl-data-stream?uniprot_id=P12345&activity_type=IC50&threshold=10000")
+        assert response.status_code == 200
+        payload = json.loads(response.get_data(as_text=True).strip().split("\n\n")[-1].removeprefix("data: "))
+    assert payload["type"] == "result"
+    assert [(row["smiles"], row["bioactivity_class"], row["pIC50"]) for row in payload["data"]] == [
+        ("CCO", "Inactive", None), ("CCN", "Active", None),
+    ]
+    assert payload["summary"]["input_rows"] == 6
+    assert payload["summary"]["conflicting_duplicate_groups"] == 1
+    assert payload["summary"]["exclusion_counts"]["missing_activity"] == 1
+    assert payload["summary"]["exclusion_counts"]["non_positive_activity"] == 1
+    assert payload["data"][0]["activity_measurements"][0]["standard_type"] == "IC50"
+    assert payload["data"][0]["MW"] == 46
 
     store = FakeStore()
     result = process_collection_job("job-1", store=store)
 
     assert result["status"] == "completed"
     assert len(store.datasets) == 1
-    assert store.datasets[0]["record_count"] == 1
+    assert store.datasets[0]["record_count"] == 6
     assert len(store.datasets[0]["content_sha256"]) == 64
+    record = store.datasets[0]["records"][0]
+    assert record["standard_value"] == 10000
+    assert record["standard_relation"] == ">"
+    assert record["relation"] == ">"
+    assert record["bioactivity_class"] == "Inactive"
+    assert record["pIC50"] is None
+    assert store.datasets[0]["collection_config"]["qualifier_policy"] == "directional_bounds_v1"
+    assert store.datasets[0]["collection_config"]["aggregation_policy"]
+    assert [row["bioactivity_class"] for row in store.datasets[0]["records"]][-2:] == [None, None]
     assert store.datasets[0]["source_snapshot"]["report_id"] == "report-1"
     assert any(event["event_type"] == "completed" for event in store.events)
 

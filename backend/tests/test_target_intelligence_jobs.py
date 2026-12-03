@@ -130,7 +130,7 @@ def test_training_dataset_lookup_uses_supabase_rest_and_owner_scope():
     assert captured["path"] == "ti_training_datasets"
     assert captured["params"]["workspace_id"] == "eq.00000000-0000-0000-0000-000000000001"
     assert captured["params"]["user_id"] == "eq.00000000-0000-0000-0000-000000000099"
-    assert captured["params"]["select"] == "id,workspace_target_id,status,curated_records,records"
+    assert captured["params"]["select"] == "id,workspace_target_id,status,curated_records,records,collection_config"
 
 
 def test_training_dataset_lookup_rejects_malformed_ids_before_request():

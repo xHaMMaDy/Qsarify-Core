@@ -1,0 +1,384 @@
+{
+  "inputs": {
+    "pooled": {
+      "path": "experiments/case-study-2026-08-16/case_study_all_targets.csv",
+      "sha256": "8a06f0d7b0eb66417eeffb1def27da0404698f7d8a64f92f1dc88baa85bc6529"
+    },
+    "provenance": {
+      "path": "experiments/case-study-2026-08-21/chembl-rich/case_study_all_targets_provenance.csv",
+      "sha256": "03bd15428807b49e6d9a64eb45709eb6d2214199783e7fa654e416cc3fca9bd0"
+    },
+    "external": {
+      "path": "experiments/external-sources/bindingdb-2026-08-21/bindingdb_target_validation_article_disjoint.csv",
+      "sha256": "e8e356c46f71b38a4405e4b75bfedee12d1d30c5bf2cae879e7e488d6928fe9e"
+    }
+  },
+  "pooled_join": {
+    "key": [
+      "target_name",
+      "activity_id"
+    ],
+    "matched_rows": 42374,
+    "path": "backend/experiments/b1-activity-qualifiers/pooled_with_relations.csv",
+    "sha256": "077c04118f4a0c0d2ac63b21c3007eab06bc32a120eabc124522ac8ad97587ae"
+  },
+  "table_3_pooled": {
+    "before": {
+      "input_rows": 42374,
+      "rows_after_activity_filter": 42319,
+      "rows_after_smiles_filter": 42199,
+      "groups": 31193,
+      "classes": {
+        "Active": 24560,
+        "Inactive": 6633
+      }
+    },
+    "after": {
+      "qualifier_policy": "directional_bounds_v1",
+      "aggregation_policy": "target_canonical_smiles_agreement_exact_median_v1",
+      "duplicate_policy": "Require agreement among decisive labels per target and curated canonical SMILES; take the median of point measurements only.",
+      "activity_threshold_nm": 10000.0,
+      "input_rows": 42374,
+      "invalid_label_rows": 0,
+      "invalid_activity_rows": 55,
+      "invalid_smiles_rows": 120,
+      "rows_after_activity_filter": 42317,
+      "rows_after_smiles_filter": 42197,
+      "groups_before_label_exclusions": 31191,
+      "duplicate_groups_collapsed": 5628,
+      "duplicate_rows_collapsed": 8803,
+      "conflicting_duplicate_groups": 342,
+      "conflicting_duplicate_rows": 2405,
+      "ambiguous_groups_dropped": 490,
+      "ambiguous_rows_dropped": 630,
+      "exclusion_counts": {
+        "missing_activity": 46,
+        "invalid_activity": 0,
+        "non_positive_activity": 9,
+        "invalid_units": 0,
+        "unsupported_relation": 2,
+        "inconclusive_bound": 692,
+        "missing_smiles": 21,
+        "invalid_smiles": 99
+      },
+      "dedup_group_columns": [
+        "target_name",
+        "_canonical_smiles"
+      ],
+      "groups": 30359,
+      "classes": {
+        "Active": 22903,
+        "Inactive": 7456
+      }
+    },
+    "label_transitions": {
+      "Total": {
+        "Active": {
+          "Active": 22903,
+          "Excluded": 646,
+          "Inactive": 1011
+        },
+        "Inactive": {
+          "Active": 0,
+          "Excluded": 188,
+          "Inactive": 6445
+        }
+      },
+      "AChE": {
+        "Active": {
+          "Active": 4329,
+          "Excluded": 99,
+          "Inactive": 232
+        },
+        "Inactive": {
+          "Active": 0,
+          "Excluded": 40,
+          "Inactive": 1940
+        }
+      },
+      "BACE1": {
+        "Active": {
+          "Active": 7218,
+          "Excluded": 114,
+          "Inactive": 177
+        },
+        "Inactive": {
+          "Active": 0,
+          "Excluded": 89,
+          "Inactive": 1081
+        }
+      },
+      "COX-2": {
+        "Active": {
+          "Active": 3610,
+          "Excluded": 104,
+          "Inactive": 192
+        },
+        "Inactive": {
+          "Active": 0,
+          "Excluded": 36,
+          "Inactive": 1370
+        }
+      },
+      "MAO-B": {
+        "Active": {
+          "Active": 3423,
+          "Excluded": 245,
+          "Inactive": 365
+        },
+        "Inactive": {
+          "Active": 0,
+          "Excluded": 22,
+          "Inactive": 1975
+        }
+      },
+      "VISFATIN": {
+        "Active": {
+          "Active": 4323,
+          "Excluded": 84,
+          "Inactive": 45
+        },
+        "Inactive": {
+          "Active": 0,
+          "Excluded": 1,
+          "Inactive": 79
+        }
+      }
+    }
+  },
+  "table_4_chembl": {
+    "before": {
+      "input_rows": 43968,
+      "rows_after_activity_filter": 43913,
+      "rows_after_smiles_filter": 43793,
+      "groups": 31711,
+      "classes": {
+        "Active": 24895,
+        "Inactive": 6816
+      }
+    },
+    "after": {
+      "qualifier_policy": "directional_bounds_v1",
+      "aggregation_policy": "target_canonical_smiles_agreement_exact_median_v1",
+      "duplicate_policy": "Require agreement among decisive labels per target and curated canonical SMILES; take the median of point measurements only.",
+      "activity_threshold_nm": 10000.0,
+      "input_rows": 43968,
+      "invalid_label_rows": 0,
+      "invalid_activity_rows": 55,
+      "invalid_smiles_rows": 120,
+      "rows_after_activity_filter": 43911,
+      "rows_after_smiles_filter": 43791,
+      "groups_before_label_exclusions": 31709,
+      "duplicate_groups_collapsed": 6213,
+      "duplicate_rows_collapsed": 9612,
+      "conflicting_duplicate_groups": 484,
+      "conflicting_duplicate_rows": 2815,
+      "ambiguous_groups_dropped": 492,
+      "ambiguous_rows_dropped": 631,
+      "exclusion_counts": {
+        "missing_activity": 46,
+        "invalid_activity": 0,
+        "non_positive_activity": 9,
+        "invalid_units": 0,
+        "unsupported_relation": 2,
+        "inconclusive_bound": 697,
+        "missing_smiles": 21,
+        "invalid_smiles": 99
+      },
+      "dedup_group_columns": [
+        "target_name",
+        "_canonical_smiles"
+      ],
+      "groups": 30733,
+      "classes": {
+        "Active": 23161,
+        "Inactive": 7572
+      }
+    },
+    "label_transitions": {
+      "Total": {
+        "Active": {
+          "Active": 23161,
+          "Excluded": 722,
+          "Inactive": 1012
+        },
+        "Inactive": {
+          "Active": 0,
+          "Excluded": 256,
+          "Inactive": 6560
+        }
+      },
+      "AChE": {
+        "Active": {
+          "Active": 4506,
+          "Excluded": 108,
+          "Inactive": 232
+        },
+        "Inactive": {
+          "Active": 0,
+          "Excluded": 65,
+          "Inactive": 2016
+        }
+      },
+      "BACE1": {
+        "Active": {
+          "Active": 7250,
+          "Excluded": 114,
+          "Inactive": 177
+        },
+        "Inactive": {
+          "Active": 0,
+          "Excluded": 89,
+          "Inactive": 1084
+        }
+      },
+      "COX-2": {
+        "Active": {
+          "Active": 3575,
+          "Excluded": 171,
+          "Inactive": 192
+        },
+        "Inactive": {
+          "Active": 0,
+          "Excluded": 50,
+          "Inactive": 1395
+        }
+      },
+      "MAO-B": {
+        "Active": {
+          "Active": 3507,
+          "Excluded": 245,
+          "Inactive": 366
+        },
+        "Inactive": {
+          "Active": 0,
+          "Excluded": 51,
+          "Inactive": 1986
+        }
+      },
+      "VISFATIN": {
+        "Active": {
+          "Active": 4323,
+          "Excluded": 84,
+          "Inactive": 45
+        },
+        "Inactive": {
+          "Active": 0,
+          "Excluded": 1,
+          "Inactive": 79
+        }
+      }
+    }
+  },
+  "table_4_bindingdb": {
+    "before": {
+      "input_rows": 313,
+      "rows_after_activity_filter": 313,
+      "rows_after_smiles_filter": 313,
+      "groups": 310,
+      "classes": {
+        "Inactive": 163,
+        "Active": 147
+      }
+    },
+    "after": {
+      "qualifier_policy": "directional_bounds_v1",
+      "aggregation_policy": "target_canonical_smiles_agreement_exact_median_v1",
+      "duplicate_policy": "Require agreement among decisive labels per target and curated canonical SMILES; take the median of point measurements only.",
+      "activity_threshold_nm": 10000.0,
+      "input_rows": 313,
+      "invalid_label_rows": 0,
+      "invalid_activity_rows": 0,
+      "invalid_smiles_rows": 0,
+      "rows_after_activity_filter": 313,
+      "rows_after_smiles_filter": 313,
+      "groups_before_label_exclusions": 310,
+      "duplicate_groups_collapsed": 2,
+      "duplicate_rows_collapsed": 2,
+      "conflicting_duplicate_groups": 1,
+      "conflicting_duplicate_rows": 2,
+      "ambiguous_groups_dropped": 0,
+      "ambiguous_rows_dropped": 0,
+      "exclusion_counts": {
+        "missing_activity": 0,
+        "invalid_activity": 0,
+        "non_positive_activity": 0,
+        "invalid_units": 0,
+        "unsupported_relation": 0,
+        "inconclusive_bound": 0,
+        "missing_smiles": 0,
+        "invalid_smiles": 0
+      },
+      "dedup_group_columns": [
+        "target_name",
+        "_canonical_smiles"
+      ],
+      "groups": 309,
+      "classes": {
+        "Inactive": 163,
+        "Active": 146
+      }
+    },
+    "label_transitions": {
+      "Total": {
+        "Active": {
+          "Active": 146,
+          "Excluded": 1,
+          "Inactive": 0
+        },
+        "Inactive": {
+          "Active": 0,
+          "Excluded": 0,
+          "Inactive": 163
+        }
+      },
+      "AChE": {
+        "Active": {
+          "Active": 35,
+          "Inactive": 0
+        },
+        "Inactive": {
+          "Active": 0,
+          "Inactive": 80
+        }
+      },
+      "BACE1": {
+        "Active": {
+          "Active": 77,
+          "Inactive": 0
+        },
+        "Inactive": {
+          "Active": 0,
+          "Inactive": 31
+        }
+      },
+      "COX-2": {
+        "Active": {
+          "Active": 17,
+          "Excluded": 1,
+          "Inactive": 0
+        },
+        "Inactive": {
+          "Active": 0,
+          "Excluded": 0,
+          "Inactive": 18
+        }
+      },
+      "MAO-B": {
+        "Active": {
+          "Active": 11,
+          "Inactive": 0
+        },
+        "Inactive": {
+          "Active": 0,
+          "Inactive": 34
+        }
+      },
+      "VISFATIN": {
+        "Active": {
+          "Active": 6
+        }
+      }
+    }
+  }
+}

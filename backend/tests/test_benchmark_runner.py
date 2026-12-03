@@ -1,7 +1,8 @@
 from argparse import Namespace
+import json
 from pathlib import Path
 
-from experiments.run_benchmark import run_benchmark
+from experiments.run_benchmark import load_benchmark_input, run_benchmark
 from experiments.run_benchmark import parse_smiles
 from experiments.run_benchmark import get_split_indices
 from experiments.run_benchmark import prepare_benchmark_frame
@@ -9,10 +10,26 @@ from experiments.run_y_randomization import permute_labels
 from services.curation import curate_smiles
 import numpy as np
 import pandas as pd
+import pytest
 
 
-def test_benchmark_runner_emits_reproducible_artifacts(tmp_path):
+@pytest.mark.parametrize("saved_cutoff", [None, 500])
+def test_benchmark_runner_emits_reproducible_artifacts(tmp_path, saved_cutoff):
     fixture = Path(__file__).parent / "fixtures" / "benchmark_fixture.csv"
+    if saved_cutoff is not None:
+        controls = pd.read_csv(fixture).to_dict("records")
+        measured = [
+            {"smiles": "CCO", "standard_value": 500, "standard_relation": ">"},
+            {"smiles": "CCN", "standard_value": 750, "standard_relation": "="},
+        ]
+        fixture = tmp_path / "workspace.json"
+        fixture.write_text(json.dumps({"records": measured, "collection_config": {"threshold_nm": saved_cutoff}}))
+        records = load_benchmark_input(fixture)
+        clean, _ = prepare_benchmark_frame(records, one_hot_column=None)
+        assert clean["bioactivity_class"].tolist() == ["Inactive", "Inactive"]
+        overridden, _ = prepare_benchmark_frame(records, one_hot_column=None, activity_threshold_nm=10000)
+        assert overridden.set_index("smiles")["bioactivity_class"].to_dict() == {"CCN": "Active"}
+        fixture.write_text(json.dumps({"records": measured + controls, "collection_config": {"threshold_nm": saved_cutoff}}))
     args = Namespace(
         input=str(fixture),
         output=str(tmp_path / "benchmark"),
@@ -37,6 +54,7 @@ def test_benchmark_runner_emits_reproducible_artifacts(tmp_path):
     assert (output / "results.json").exists()
     assert payload["manifest"]["input"]["sha256"]
     assert payload["manifest"]["feature_metadata"]["feature_count"] == 67
+    assert payload["manifest"]["configuration"]["activity_threshold_nm"] == (saved_cutoff or 10000)
     assert "LogisticRegression" in payload["results"]
     assert payload["results"]["LogisticRegression"]["pr_auc"] is not None
     assert payload["results"]["LogisticRegression"]["pr_curve"] is not None
@@ -82,7 +100,7 @@ def test_scaffold_split_has_no_group_overlap():
     assert set(groups.loc[train]).isdisjoint(set(groups.loc[test]))
 
 
-def test_benchmark_record_cleaning_filters_invalid_activity_and_aggregates_duplicates():
+def test_benchmark_excludes_conflicting_numeric_groups_and_collapses_consistent_duplicates():
     frame = pd.DataFrame(
         {
             "target_name": ["AChE", "AChE", "AChE", "AChE", "AChE"],
@@ -95,12 +113,11 @@ def test_benchmark_record_cleaning_filters_invalid_activity_and_aggregates_dupli
 
     cleaned, audit = prepare_benchmark_frame(frame, one_hot_column="target_name")
 
-    assert len(cleaned) == 2
-    assert set(cleaned["smiles"]) == {"CCO", "c1ccccc1"}
-    assert audit["duplicate_rows_collapsed"] == 2
+    assert set(cleaned["smiles"]) == {"c1ccccc1"}
+    assert audit["duplicate_rows_collapsed"] == 1
     assert audit["conflicting_duplicate_groups"] == 1
     assert audit["invalid_smiles_rows"] == 1
-    assert cleaned.loc[cleaned["smiles"] == "CCO", "bioactivity_class"].iloc[0] == "Inactive"
+    assert cleaned.iloc[0]["bioactivity_class"] == "Active"
 
 
 def test_target_specific_records_are_preserved_without_target_one_hot_encoding():

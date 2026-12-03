@@ -23,11 +23,11 @@ from sklearn.impute import SimpleImputer
 from sklearn.metrics import average_precision_score, roc_auc_score
 
 from run_benchmark import (
-    DEFAULT_ACTIVITY_THRESHOLD_NM,
     DEFAULT_DESCRIPTOR_NAMES,
     build_features,
     evaluate_model,
     get_split_indices,
+    portable_project_path,
     sha256_file,
 )
 from services.applicability_domain import max_tanimoto_similarity, pack_fingerprint_matrix, similarity_status
@@ -71,7 +71,7 @@ def bootstrap_confidence_intervals(y_true, y_pred, scores, *, seed: int, replica
     }
 
 
-def fit_target_model(frame: pd.DataFrame, target: str, seed: int, threshold_nm: float) -> tuple[dict, object, SimpleImputer, np.ndarray]:
+def fit_target_model(frame: pd.DataFrame, target: str, seed: int, threshold_nm: float | None) -> tuple[dict, object, SimpleImputer, np.ndarray]:
     target_frame = frame.loc[frame["target_name"] == target].copy()
     X, y, feature_metadata = build_features(
         target_frame,
@@ -93,6 +93,10 @@ def fit_target_model(frame: pd.DataFrame, target: str, seed: int, threshold_nm: 
         split_strategy="scaffold",
         groups=X.attrs.get("scaffold_keys"),
     )
+    scaffolds = X.attrs["scaffold_keys"]
+    overlap_count = len(set(scaffolds.loc[train_indices]) & set(scaffolds.loc[test_indices]))
+    if overlap_count:
+        raise ValueError(f"Scaffold overlap detected for {target}.")
     X_train_raw, X_test_raw = X.loc[train_indices], X.loc[test_indices]
     y_train, y_test = y.loc[train_indices], y.loc[test_indices]
     imputer = SimpleImputer(strategy="mean")
@@ -107,7 +111,8 @@ def fit_target_model(frame: pd.DataFrame, target: str, seed: int, threshold_nm: 
         "model": "RandomForestClassifier",
         "seed": seed,
         "split_strategy": "scaffold",
-        "scaffold_overlap_groups": 0,
+        "scaffold_overlap_groups": overlap_count,
+        "data_audit": feature_metadata["data_audit"],
         "train_rows": int(len(X_train)),
         "test_rows": int(len(X_test)),
         "feature_count": int(feature_metadata["feature_count"]),
@@ -133,7 +138,7 @@ def main() -> None:
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--external-input", type=Path, default=None)
     parser.add_argument("--seed", type=int, default=42)
-    parser.add_argument("--activity-threshold-nm", type=float, default=DEFAULT_ACTIVITY_THRESHOLD_NM)
+    parser.add_argument("--activity-threshold-nm", type=float, help="Override the saved activity cutoff in nM")
     args = parser.parse_args()
 
     input_path = args.input.resolve()
@@ -148,7 +153,7 @@ def main() -> None:
         if external is not None:
             external_target = external.loc[external["target_name"] == target].copy()
             if not external_target.empty:
-                external_X, external_y, _ = build_features(
+                external_X, external_y, external_feature_metadata = build_features(
                     external_target,
                     fingerprint_type="Morgan",
                     fingerprint_radius=3,
@@ -205,6 +210,7 @@ def main() -> None:
                         else "INSUFFICIENT_CLASS_COVERAGE"
                     ),
                     "rows": int(len(external_y)),
+                    "data_audit": external_feature_metadata["data_audit"],
                     "class_distribution": {str(key): int(value) for key, value in external_y.value_counts().sort_index().items()},
                     "metrics": external_metrics,
                     "applicability_domain": {
@@ -223,6 +229,7 @@ def main() -> None:
             }
         profiles[target] = evidence
 
+    target_cutoffs = {profile["data_audit"]["activity_threshold_nm"] for profile in profiles.values()}
     payload = {
         "created_at": datetime.now(timezone.utc).isoformat(),
         "status": (
@@ -233,14 +240,14 @@ def main() -> None:
             if external is not None
             else "NOT_VALIDATED"
         ),
-        "input": {"path": input_path.as_posix(), "sha256": sha256_file(input_path), "rows": int(len(frame))},
-        "external_input": {"path": args.external_input.resolve().as_posix(), "sha256": sha256_file(args.external_input.resolve())} if external is not None else None,
+        "input": {"path": portable_project_path(input_path), "sha256": sha256_file(input_path), "rows": int(len(frame))},
+        "external_input": {"path": portable_project_path(args.external_input), "sha256": sha256_file(args.external_input.resolve())} if external is not None else None,
         "configuration": {
             "targets": TARGETS,
             "model": "RandomForestClassifier",
             "n_estimators": 200,
             "seed": args.seed,
-            "activity_threshold_nm": args.activity_threshold_nm,
+            "activity_threshold_nm": next(iter(target_cutoffs)) if len(target_cutoffs) == 1 else None,
             "fingerprint": "Morgan radius 3, 2048 bits",
             "descriptors": DEFAULT_DESCRIPTOR_NAMES,
             "one_hot_column": None,
