@@ -50,10 +50,12 @@ sys.path.insert(0, str(BACKEND_DIR))
 from app import calculate_descriptors, get_fingerprints, get_models  # noqa: E402
 from services.activity_curation import (  # noqa: E402
     DEFAULT_ACTIVITY_THRESHOLD_NM,
+    LEGACY_ALIAS_COUNT,
     TARGET_IDENTITY_FIELDS,
     activity_threshold,
     curate_activity_records,
     has_activity,
+    normalize_activity_records,
 )
 from services.curation import curate_smiles  # noqa: E402
 from services.evaluation import calculate_classification_metrics  # noqa: E402
@@ -108,12 +110,18 @@ def prepare_benchmark_frame(
     activity_threshold_nm: float | None = None,
 ) -> tuple[pd.DataFrame, dict]:
     """Curate activity tables or collapse consistent legacy class-only rows."""
-    if isinstance(frame, pd.DataFrame):
+    class_table = isinstance(frame, pd.DataFrame)
+    if class_table:
         raw = frame.astype(object).where(frame.notna(), None).to_dict("records")
     else:
         raw, frame = frame, pd.DataFrame(frame)
     if "smiles" not in frame:
         raise ValueError("Input is missing required column: smiles")
+    # CSV tables use this benchmark's classification schema. Saved workspace
+    # records can also serve regression and must carry their own evidence.
+    raw, aliases = normalize_activity_records(raw, task_type="classification" if class_table else None)
+    if raw:
+        frame = pd.DataFrame(raw, index=frame.index)
 
     measured, class_only = [], []
     for index, row in zip(frame.index, raw):
@@ -153,6 +161,7 @@ def prepare_benchmark_frame(
         )
     if representatives.empty:
         raise ValueError("No valid labelled molecules remain after activity and SMILES validation.")
+    audit[LEGACY_ALIAS_COUNT] = aliases
     return representatives, audit
 
 
