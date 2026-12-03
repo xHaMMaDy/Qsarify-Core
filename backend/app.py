@@ -87,6 +87,7 @@ from services.query_intent import SUPPORTED, classify_query_intent
 from services.report_chat import ReportChatError, answer_report_question
 from services.target_intelligence_jobs import SupabaseWorkerStore, load_upload_sources
 from services.study_plan import generate_study_plan
+from services.activity_curation import ACTIVITY_FIELDS, TARGET_IDENTITY_FIELDS, activity_threshold, annotate_activity_rows, curate_activity_records
 from services.dataset_curation import curate_dataset
 from services.workspace_preparation import prepare_workspace_dataset
 from services.workspace_training import train_workspace_dataset
@@ -1072,7 +1073,7 @@ def get_all_molecules_concurrently(molecule_ids):
     yield molecule_map
 
 def process_and_merge_data(activities, molecules_map, threshold_nm):
-    """Processes and merges data, returning the final list of records."""
+    """Merge and annotate raw assay rows without collapsing observations."""
     records = []
     for activity in activities:
         mol_id = activity.get('molecule_chembl_id')
@@ -1093,15 +1094,8 @@ def process_and_merge_data(activities, molecules_map, threshold_nm):
             'data_validity_comment': activity.get('data_validity_comment'),
         }
 
-        pIC50 = None
-        standard_value_num = pd.to_numeric(record['standard_value'], errors='coerce')
-        if pd.notna(standard_value_num) and standard_value_num > 0:
-            pIC50 = -np.log10(standard_value_num * 1e-9)
-            record['bioactivity_class'] = 'Active' if standard_value_num <= threshold_nm else 'Inactive'
-        else:
-            record['bioactivity_class'] = 'Inactive'
-
-        record['pIC50'] = pIC50
+        if 'relation' in activity:
+            record['relation'] = activity['relation']
 
         props = molecule.get('molecule_properties') if molecule else None
         structs = molecule.get('molecule_structures') if molecule else None
@@ -1147,7 +1141,7 @@ def process_and_merge_data(activities, molecules_map, threshold_nm):
 
         records.append(record)
 
-    return records
+    return annotate_activity_rows(records, threshold_nm)
 
 def execute_analysis_stream(uniprot_id, activity_type, threshold):
     """A generator function that executes the analysis and yields progress."""
@@ -1179,11 +1173,14 @@ def execute_analysis_stream(uniprot_id, activity_type, threshold):
                 molecules_map = progress
 
         yield stream_log("progress", "Calculating properties and merging data...")
-        final_data = process_and_merge_data(activities, molecules_map, threshold)
+        raw_data = process_and_merge_data(activities, molecules_map, threshold)
+        for row in raw_data:
+            row.update(uniprot_id=uniprot_id, target_chembl_id=target_chembl_id)
+        final_data, summary = curate_activity_records(raw_data, threshold_nm=threshold)
         yield stream_log("success", "Analysis complete!")
 
-        final_payload = {"type": "result", "data": final_data}
-        yield f"data: {json.dumps(final_payload)}\n\n"
+        final_payload = {"type": "result", "data": final_data, "summary": summary}
+        yield f"data: {json.dumps(final_payload, cls=NumpyJSONEncoder)}\n\n"
 
     except Exception as e:
         app_logger.warning("ChEMBL collection failed for %s: %s", uniprot_id, e)
@@ -1505,13 +1502,16 @@ class NumpyJSONEncoder(json.JSONEncoder):
             return obj.tolist()
         return super(NumpyJSONEncoder, self).default(obj)
 
+TRAINING_TARGET_DTYPES = dict.fromkeys(TARGET_IDENTITY_FIELDS, str)
+
+
 def read_file(file):
     """Reads a CSV or Excel file into a pandas DataFrame."""
-    filename = file.filename
+    filename = file.filename.lower()
     if filename.endswith('.csv'):
-        return pd.read_csv(file)
+        return pd.read_csv(file, dtype=TRAINING_TARGET_DTYPES)
     elif filename.endswith(('.xls', '.xlsx')):
-        return pd.read_excel(file)
+        return pd.read_excel(file, dtype=TRAINING_TARGET_DTYPES)
     else:
         raise ValueError("Unsupported file type")
 
@@ -2489,8 +2489,21 @@ def target_intelligence_dataset_curate():
     if len(data["records"]) > 50000:
         return _target_intelligence_error("Dataset exceeds the 50000-record curation limit.", 413, "invalid_request")
     try:
-        records, summary = curate_dataset([item for item in data["records"] if isinstance(item, dict)])
+        config = data.get("collection_config")
+        if config is not None and not isinstance(config, dict):
+            raise ValueError("collection_config must be an object.")
+        saved_cutoff = (config or {}).get("threshold_nm")
+        workspace_target_id = data.get("workspace_target_id")
+        if workspace_target_id is not None and (not isinstance(workspace_target_id, str) or not workspace_target_id.strip()):
+            raise ValueError("workspace_target_id must be a non-empty string.")
+        records, summary = curate_dataset(
+            [item for item in data["records"] if isinstance(item, dict)],
+            threshold_nm=activity_threshold(saved_cutoff) if saved_cutoff is not None else None,
+            workspace_target_id=workspace_target_id,
+        )
         return jsonify({"records": records, "summary": summary, "status": "curated"})
+    except ValueError as exc:
+        return _target_intelligence_error(str(exc), 400, "invalid_request")
     except Exception:
         app_logger.exception("Dataset curation failed")
         return _target_intelligence_error("Dataset curation failed.", 502, "curation_failed")
@@ -3238,8 +3251,8 @@ def upload_files():
                 return jsonify({"error": f"Training files may contain at most {MAX_TRAINING_UPLOAD_ROWS} rows."}), 413
             if len(df.columns) > MAX_TRAINING_UPLOAD_COLUMNS:
                 return jsonify({"error": f"Training files may contain at most {MAX_TRAINING_UPLOAD_COLUMNS} columns."}), 413
-            if 'smiles' not in df.columns or 'bioactivity_class' not in df.columns:
-                return jsonify({"error": f"File '{file.filename}' is missing 'smiles' or 'bioactivity_class' column."}), 400
+            if 'smiles' not in df.columns or not set(df.columns).intersection((*ACTIVITY_FIELDS, 'bioactivity_class')):
+                return jsonify({"error": f"File '{file.filename}' requires 'smiles' and activity measurements or 'bioactivity_class'."}), 400
             
             # Save file to disk instead of session to avoid headers overflow
             safe_filename = secure_filename(file.filename or '')
@@ -3256,7 +3269,8 @@ def upload_files():
             all_columns.update(df.columns.tolist())
             
             # Generate preview data for frontend
-            preview_data_10 = df.head(10).to_dict('records')  # First 10 rows
+            preview = df.head(10).replace([np.inf, -np.inf], np.nan)
+            preview_data_10 = preview.astype(object).where(preview.notna(), None).to_dict('records')
             previews[file.filename] = {
                 "rows": len(df),
                 "columns": df.columns.tolist(),
@@ -3298,22 +3312,37 @@ def process_data():
             return jsonify({"error": "No uploaded training data is associated with this session. Upload files first."}), 400
 
         # Read files from disk instead of session JSON data
-        df_list = []
+        measured, class_only = [], []
+        file_columns = []
         for filename, file_info in uploaded_files.items():
             file_path = Path(file_info.get('path', '')).resolve()
             upload_root = Path(app.config['UPLOAD_FOLDER']).resolve()
             if upload_root not in file_path.parents or not file_path.is_file():
                 return jsonify({"error": "Uploaded training file is missing or outside the configured upload directory."}), 400
-            df = pd.read_csv(file_path)
-            df_list.append(df)
-        join_strategy = 'inner' if params.get('combine_strategy') == 'intersection' else 'outer'
-        df = pd.concat(df_list, ignore_index=True, join=join_strategy)
-        if len(df) > MAX_TRAINING_UPLOAD_ROWS * MAX_TRAINING_UPLOAD_FILES:
+            df = pd.read_csv(file_path, dtype=TRAINING_TARGET_DTYPES)
+            file_columns.append(set(df.columns))
+            rows = df.astype(object).where(df.notna(), None).to_dict('records')
+            (measured if set(df.columns).intersection(ACTIVITY_FIELDS) else class_only).extend(rows)
+        if len(measured) + len(class_only) > MAX_TRAINING_UPLOAD_ROWS * MAX_TRAINING_UPLOAD_FILES:
             return jsonify({"error": "The combined training data exceeds the configured row limit."}), 413
-        
-        df.dropna(subset=['smiles', 'bioactivity_class'], inplace=True)
+
+        activity_audit = None
+        rows = class_only
+        if measured:
+            rows, activity_audit = curate_activity_records(measured, class_only_records=class_only)
+        df = pd.DataFrame(rows, columns=None if rows else ['smiles', 'bioactivity_class'])
+        if params.get('combine_strategy') == 'intersection':
+            common_columns = set.intersection(*file_columns) | {'smiles', 'bioactivity_class'}
+            df = df.loc[:, df.columns.isin(common_columns)]
+        df = df.loc[df['smiles'].map(lambda value: isinstance(value, str) and bool(value.strip()))
+                    & df['bioactivity_class'].isin(['Active', 'Inactive'])].copy()
         df['mol'] = df['smiles'].apply(Chem.MolFromSmiles)
-        df.dropna(subset=['mol'], inplace=True)
+        df = df.dropna(subset=['mol'])
+        if df.empty:
+            error = {"error": "No valid labelled molecules remain after activity and SMILES validation."}
+            if activity_audit is not None:
+                error["summary"] = {"activity_curation": activity_audit}
+            return jsonify(error), 400
 
         anonymous = not _is_signed_in()
         feature_width = 0
@@ -3431,7 +3460,11 @@ def process_data():
             "data_id": data_id,  # Include data_id in response
             "summary": {"processed_shape": X.shape, "original_distribution": original_distribution, "resampled_distribution": resampled_distribution, "suggestion": suggestion}
         }
+        if activity_audit is not None:
+            response_data['summary']['activity_curation'] = activity_audit
         return Response(json.dumps(response_data, cls=NumpyJSONEncoder), mimetype='application/json')
+    except ValueError as e:
+        return jsonify({"error": str(e)}), 400
     except Exception as e:
         app_logger.exception("Data processing failed")
         return jsonify({"error": f"Data processing failed: {str(e)}"}), 500
