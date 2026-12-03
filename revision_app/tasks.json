@@ -575,7 +575,7 @@
   ],
   "network": true,
   "verify": true,
-  "status": "done",
+  "status": "committed",
   "account": "res04",
   "started": "2026-12-03_1726",
   "finished": "2026-12-03_1739",
