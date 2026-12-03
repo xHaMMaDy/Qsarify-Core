@@ -1,0 +1,173 @@
+{
+  "created_at": "2026-12-03T17:05:27.589725+00:00",
+  "input": {
+    "path": "backend/experiments/b8-refit/corrected_training.csv",
+    "sha256": "6fad2c3b1dceab7a0a78a273565ab25bb3989bd9bf3bb952065f30976a9de3df",
+    "rows_read": 30359
+  },
+  "model": {
+    "path": "backend/experiments/b8-refit/final_tuned_model.pkl",
+    "sha256": "3b925f18a790b3cda8b7ea5c491f82a9c10f70cb80385e86a714a87bde7e7890",
+    "estimator": "RandomForestClassifier",
+    "classes": [
+      0,
+      1
+    ],
+    "n_features_in": 2058
+  },
+  "feature_metadata": {
+    "fingerprint_type": "Morgan",
+    "fingerprint_radius": 3,
+    "fingerprint_bits": 2048,
+    "descriptor_names": [
+      "MolWt",
+      "MolLogP",
+      "NumHDonors",
+      "NumHAcceptors",
+      "TPSA"
+    ],
+    "one_hot_column": "target_name",
+    "use_fingerprints": true,
+    "use_descriptors": true,
+    "split_strategy": "full_fit",
+    "data_audit": {
+      "qualifier_policy": "directional_bounds_v1",
+      "aggregation_policy": "target_canonical_smiles_agreement_exact_median_v1",
+      "duplicate_policy": "Require agreement among decisive labels per target and curated canonical SMILES; take the median of point measurements only.",
+      "activity_threshold_nm": 10000.0,
+      "input_rows": 30359,
+      "input_observations": 39162,
+      "retained_observations": 39162,
+      "invalid_label_rows": 0,
+      "invalid_activity_rows": 0,
+      "invalid_smiles_rows": 0,
+      "rows_after_activity_filter": 39162,
+      "rows_after_smiles_filter": 39162,
+      "groups_before_label_exclusions": 30359,
+      "duplicate_groups_collapsed": 5628,
+      "duplicate_rows_collapsed": 8803,
+      "conflicting_duplicate_groups": 0,
+      "conflicting_duplicate_rows": 0,
+      "ambiguous_groups_dropped": 0,
+      "ambiguous_rows_dropped": 0,
+      "exclusion_counts": {
+        "missing_activity": 0,
+        "invalid_activity": 0,
+        "non_positive_activity": 0,
+        "invalid_units": 0,
+        "unsupported_relation": 0,
+        "inconclusive_bound": 54,
+        "missing_smiles": 0,
+        "invalid_smiles": 0
+      },
+      "dedup_group_columns": [
+        "target_name",
+        "_canonical_smiles"
+      ],
+      "legacy_label_aliases_normalized": 0
+    },
+    "one_hot_categories": [
+      [
+        "AChE",
+        "BACE1",
+        "COX-2",
+        "MAO-B",
+        "VISFATIN"
+      ]
+    ],
+    "feature_count": 2058,
+    "feature_order": [
+      "fingerprints",
+      "one_hot",
+      "descriptors"
+    ],
+    "row_count": 30359,
+    "class_distribution": {
+      "0": 7456,
+      "1": 22903
+    },
+    "encoder_fit_scope": "training partition used to verify category coverage",
+    "descriptor_scaler": "StandardScaler",
+    "target_name_order": [
+      "AChE",
+      "BACE1",
+      "COX-2",
+      "MAO-B",
+      "VISFATIN"
+    ],
+    "target_accession_order": [
+      "P22303",
+      "P56817",
+      "P35354",
+      "P27338",
+      "P43490"
+    ]
+  },
+  "training_metadata": {
+    "fit_scope": "full_deduplicated_positive_activity_case_study_table",
+    "seed": 42,
+    "n_estimators": 200,
+    "activity_threshold_nm": 10000.0,
+    "row_count": 30359,
+    "class_distribution": {
+      "0": 7456,
+      "1": 22903
+    },
+    "input_sha256": "6fad2c3b1dceab7a0a78a273565ab25bb3989bd9bf3bb952065f30976a9de3df",
+    "training_fingerprint_count": 30359,
+    "training_fingerprint_packed_width": 256,
+    "training_fingerprint_bits": 2048,
+    "training_fingerprint_sha256": "292fa87a55b23c4ea707612b1e4ef75087c3abc368d38dc28690b677cd90bb10",
+    "training_fingerprint_bit_count_min": 7,
+    "training_fingerprint_bit_count_max": 292,
+    "training_fingerprint_by_target": {
+      "AChE": {
+        "row_count": 6501,
+        "packed_width": 256,
+        "bits": 2048,
+        "sha256": "e7075e8ac982aef0b23529caf938f598e08518bd27f2d277a2e619612e1a1dfc",
+        "bit_count_min": 7,
+        "bit_count_max": 147
+      },
+      "BACE1": {
+        "row_count": 8476,
+        "packed_width": 256,
+        "bits": 2048,
+        "sha256": "9789af5d298cfe38c0fda0da0d524df95f144794f768fc6d0d762a88ed4da194",
+        "bit_count_min": 10,
+        "bit_count_max": 292
+      },
+      "COX-2": {
+        "row_count": 5172,
+        "packed_width": 256,
+        "bits": 2048,
+        "sha256": "1761e906101389843f2048a8483ff65a84102dcbfcd6e0d77265c2f41906464d",
+        "bit_count_min": 10,
+        "bit_count_max": 219
+      },
+      "MAO-B": {
+        "row_count": 5763,
+        "packed_width": 256,
+        "bits": 2048,
+        "sha256": "6e80a027e1f3e9a72aaca4ed03d3870ed6b2d5b7fa127a42f204958fc7f7a0a7",
+        "bit_count_min": 10,
+        "bit_count_max": 216
+      },
+      "VISFATIN": {
+        "row_count": 4447,
+        "packed_width": 256,
+        "bits": 2048,
+        "sha256": "b5b89413eb4be309542b3825994421a1be8bd9b7ed352d28fe9b4ac2c2089812",
+        "bit_count_min": 35,
+        "bit_count_max": 167
+      }
+    }
+  },
+  "software": {
+    "python": "3.12.0",
+    "numpy": "2.4.4",
+    "pandas": "3.0.3",
+    "rdkit": "2026.03.1",
+    "scikit_learn": "1.8.0"
+  }
+}

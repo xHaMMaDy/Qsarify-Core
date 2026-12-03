@@ -1,0 +1,709 @@
+{
+  "aggregate": {
+    "RandomForestClassifier": {
+      "accuracy": {
+        "mean": 0.84598368047795,
+        "sample_std": 0.004665914484005539,
+        "values": [
+          0.8421142955208513,
+          0.8511651641435618,
+          0.844671581769437
+        ]
+      },
+      "balanced_accuracy": {
+        "mean": 0.7178397844532572,
+        "sample_std": 0.0037049651647526444,
+        "values": [
+          0.7138365208385853,
+          0.7185348263495603,
+          0.7211480061716262
+        ]
+      },
+      "f1": {
+        "mean": 0.9049705050603903,
+        "sample_std": 0.0034184545318201648,
+        "values": [
+          0.9024597116200169,
+          0.908863660035413,
+          0.903588143525741
+        ]
+      },
+      "mcc": {
+        "mean": 0.5316838456863432,
+        "sample_std": 0.009598290492848705,
+        "values": [
+          0.5206068492616354,
+          0.5375421767306058,
+          0.5369025110667885
+        ]
+      },
+      "pr_auc": {
+        "mean": 0.9633671554819352,
+        "sample_std": 0.0013665098383547915,
+        "values": [
+          0.9621782046061341,
+          0.9648600439648876,
+          0.9630632178747838
+        ]
+      },
+      "precision": {
+        "mean": 0.8545047386406286,
+        "sample_std": 0.003771737146818498,
+        "values": [
+          0.8522226672006408,
+          0.8588582677165354,
+          0.8524332810047096
+        ]
+      },
+      "recall": {
+        "mean": 0.9617723780688342,
+        "sample_std": 0.0030612248443254307,
+        "values": [
+          0.9589905362776026,
+          0.9650519796505198,
+          0.9612746182783801
+        ]
+      },
+      "roc_auc": {
+        "mean": 0.8963488721491335,
+        "sample_std": 0.0021415499263048505,
+        "values": [
+          0.8941019553947175,
+          0.8965780375593002,
+          0.8983666234933829
+        ]
+      }
+    },
+    "RandomForestClassifier200": {
+      "accuracy": {
+        "mean": 0.8474512494181674,
+        "sample_std": 0.004568911735967784,
+        "values": [
+          0.8433155997940621,
+          0.8523558428304133,
+          0.8466823056300268
+        ]
+      },
+      "balanced_accuracy": {
+        "mean": 0.719390633723301,
+        "sample_std": 0.003482490935612886,
+        "values": [
+          0.7156143957334247,
+          0.7200817718915393,
+          0.722475733544939
+        ]
+      },
+      "f1": {
+        "mean": 0.9059161943208113,
+        "sample_std": 0.0033116493044893815,
+        "values": [
+          0.9031916021630793,
+          0.9096021662153718,
+          0.9049548145839825
+        ]
+      },
+      "mcc": {
+        "mean": 0.5365160176716214,
+        "sample_std": 0.010287858508148673,
+        "values": [
+          0.524672996447973,
+          0.5416330601946756,
+          0.5432419963722154
+        ]
+      },
+      "pr_auc": {
+        "mean": 0.9649453746084179,
+        "sample_std": 0.0014214158516209433,
+        "values": [
+          0.9635645576064683,
+          0.9664041784038763,
+          0.9648673878149091
+        ]
+      },
+      "precision": {
+        "mean": 0.8550835419637234,
+        "sample_std": 0.0038059045776953964,
+        "values": [
+          0.852994191868616,
+          0.8594764810076757,
+          0.8527799530148786
+        ]
+      },
+      "recall": {
+        "mean": 0.9631777763777413,
+        "sample_std": 0.0032020911076262584,
+        "values": [
+          0.9596665164488508,
+          0.9659367396593674,
+          0.9639300730250056
+        ]
+      },
+      "roc_auc": {
+        "mean": 0.8995722721341108,
+        "sample_std": 0.0025013024276484444,
+        "values": [
+          0.8968168260824849,
+          0.9002002274445648,
+          0.9016997628752826
+        ]
+      }
+    }
+  },
+  "baselines": {
+    "majority_class": {
+      "accuracy": {
+        "mean": 0.762613445933436,
+        "sample_std": 0.005963142213456025,
+        "values": [
+          0.76162690921572,
+          0.769008334750808,
+          0.7572050938337802
+        ]
+      },
+      "balanced_accuracy": {
+        "mean": 0.5,
+        "sample_std": 0.0,
+        "values": [
+          0.5,
+          0.5,
+          0.5
+        ]
+      },
+      "class": 1,
+      "f1": {
+        "mean": 0.8653126112005397,
+        "sample_std": 0.0038356756874004683,
+        "values": [
+          0.8646858256210423,
+          0.869423076923077,
+          0.8618289310574998
+        ]
+      },
+      "mcc": {
+        "mean": 0.0,
+        "sample_std": 0.0,
+        "values": [
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      "no_skill_pr_auc": {
+        "mean": 0.762613445933436,
+        "sample_std": 0.005963142213456025,
+        "values": [
+          0.76162690921572,
+          0.769008334750808,
+          0.7572050938337802
+        ]
+      },
+      "precision": {
+        "mean": 0.762613445933436,
+        "sample_std": 0.005963142213456025,
+        "values": [
+          0.76162690921572,
+          0.769008334750808,
+          0.7572050938337802
+        ]
+      },
+      "recall": {
+        "mean": 1.0,
+        "sample_std": 0.0,
+        "values": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      },
+      "train_active_fraction": {
+        "mean": 0.7524365636925002,
+        "sample_std": 0.0014279880070756114
+      }
+    }
+  },
+  "configuration": {
+    "activity_threshold_nm": 10000.0,
+    "descriptors": [
+      "MolWt",
+      "MolLogP",
+      "NumHDonors",
+      "NumHAcceptors",
+      "TPSA"
+    ],
+    "fingerprint_bits": 2048,
+    "fingerprint_radius": 3,
+    "fingerprint_type": "Morgan",
+    "imputer_strategy": "mean",
+    "one_hot_column": "target_name",
+    "resampling": false,
+    "test_size": 0.2
+  },
+  "models": [
+    "RandomForestClassifier",
+    "RandomForestClassifier200"
+  ],
+  "runs": {
+    "13": {
+      "manifest": {
+        "baselines": {
+          "majority_class": {
+            "accuracy": 0.76162690921572,
+            "balanced_accuracy": 0.5,
+            "class": 1,
+            "f1": 0.8646858256210423,
+            "mcc": 0.0,
+            "no_skill_pr_auc": 0.76162690921572,
+            "precision": 0.76162690921572,
+            "recall": 1.0,
+            "specificity": 0.0,
+            "test_active_fraction": 0.76162690921572,
+            "train_active_fraction": 0.7526903636067177
+          }
+        },
+        "configuration": {
+          "activity_threshold_nm": 10000.0,
+          "descriptors": [
+            "MolWt",
+            "MolLogP",
+            "NumHDonors",
+            "NumHAcceptors",
+            "TPSA"
+          ],
+          "fingerprint_bits": 2048,
+          "fingerprint_radius": 3,
+          "fingerprint_type": "Morgan",
+          "imputer_strategy": "mean",
+          "models": [
+            "RandomForestClassifier",
+            "RandomForestClassifier200"
+          ],
+          "one_hot_column": "target_name",
+          "resampling": false,
+          "seed": 13,
+          "split_strategy": "scaffold",
+          "test_size": 0.2,
+          "use_descriptors": true,
+          "use_fingerprints": true
+        },
+        "created_at": "2026-12-03T17:27:20.946428+00:00",
+        "feature_metadata": {
+          "class_distribution": {
+            "0": 7456,
+            "1": 22903
+          },
+          "data_audit": {
+            "activity_threshold_nm": 10000.0,
+            "aggregation_policy": "target_canonical_smiles_agreement_exact_median_v1",
+            "ambiguous_groups_dropped": 0,
+            "ambiguous_rows_dropped": 0,
+            "conflicting_duplicate_groups": 0,
+            "conflicting_duplicate_rows": 0,
+            "dedup_group_columns": [
+              "target_name",
+              "_canonical_smiles"
+            ],
+            "duplicate_groups_collapsed": 5628,
+            "duplicate_policy": "Require agreement among decisive labels per target and curated canonical SMILES; take the median of point measurements only.",
+            "duplicate_rows_collapsed": 8803,
+            "exclusion_counts": {
+              "inconclusive_bound": 54,
+              "invalid_activity": 0,
+              "invalid_smiles": 0,
+              "invalid_units": 0,
+              "missing_activity": 0,
+              "missing_smiles": 0,
+              "non_positive_activity": 0,
+              "unsupported_relation": 0
+            },
+            "groups_before_label_exclusions": 30359,
+            "input_observations": 39162,
+            "input_rows": 30359,
+            "invalid_activity_rows": 0,
+            "invalid_label_rows": 0,
+            "invalid_smiles_rows": 0,
+            "legacy_label_aliases_normalized": 0,
+            "qualifier_policy": "directional_bounds_v1",
+            "retained_observations": 39162,
+            "rows_after_activity_filter": 39162,
+            "rows_after_smiles_filter": 39162
+          },
+          "descriptor_names": [
+            "MolWt",
+            "MolLogP",
+            "NumHDonors",
+            "NumHAcceptors",
+            "TPSA"
+          ],
+          "feature_count": 2058,
+          "feature_order": [
+            "fingerprints",
+            "one_hot",
+            "descriptors"
+          ],
+          "fingerprint_bits": 2048,
+          "fingerprint_radius": 3,
+          "fingerprint_type": "Morgan",
+          "one_hot_categories": [
+            [
+              "AChE",
+              "BACE1",
+              "COX-2",
+              "MAO-B",
+              "VISFATIN"
+            ]
+          ],
+          "one_hot_column": "target_name",
+          "row_count": 30359,
+          "split_strategy": "scaffold",
+          "use_descriptors": true,
+          "use_fingerprints": true
+        },
+        "input": {
+          "path": "backend/experiments/b8-refit/corrected_training.csv",
+          "rows_read": 30359,
+          "sha256": "6fad2c3b1dceab7a0a78a273565ab25bb3989bd9bf3bb952065f30976a9de3df"
+        },
+        "software": {
+          "numpy": "2.4.4",
+          "pandas": "3.0.3",
+          "platform": "Windows-11-10.0.26200-SP0",
+          "python": "3.12.0",
+          "rdkit": "2026.03.1",
+          "scikit_learn": "1.8.0"
+        },
+        "split_metadata": {
+          "imputer_strategy": "mean",
+          "resampling": false,
+          "scaffold_overlap_groups": 0,
+          "seed": 13,
+          "split_strategy": "scaffold",
+          "test_class_distribution": {
+            "0": 1389,
+            "1": 4438
+          },
+          "test_rows": 5827,
+          "test_scaffold_groups": 2179,
+          "test_size": 0.2,
+          "train_class_distribution": {
+            "0": 6067,
+            "1": 18465
+          },
+          "train_rows_after_resampling": 24532,
+          "train_rows_before_resampling": 24532,
+          "train_scaffold_groups": 8714
+        }
+      },
+      "results_path": "seed-13/results.json"
+    },
+    "42": {
+      "manifest": {
+        "baselines": {
+          "majority_class": {
+            "accuracy": 0.769008334750808,
+            "balanced_accuracy": 0.5,
+            "class": 1,
+            "f1": 0.869423076923077,
+            "mcc": 0.0,
+            "no_skill_pr_auc": 0.769008334750808,
+            "precision": 0.769008334750808,
+            "recall": 1.0,
+            "specificity": 0.0,
+            "test_active_fraction": 0.769008334750808,
+            "train_active_fraction": 0.7508986928104575
+          }
+        },
+        "configuration": {
+          "activity_threshold_nm": 10000.0,
+          "descriptors": [
+            "MolWt",
+            "MolLogP",
+            "NumHDonors",
+            "NumHAcceptors",
+            "TPSA"
+          ],
+          "fingerprint_bits": 2048,
+          "fingerprint_radius": 3,
+          "fingerprint_type": "Morgan",
+          "imputer_strategy": "mean",
+          "models": [
+            "RandomForestClassifier",
+            "RandomForestClassifier200"
+          ],
+          "one_hot_column": "target_name",
+          "resampling": false,
+          "seed": 42,
+          "split_strategy": "scaffold",
+          "test_size": 0.2,
+          "use_descriptors": true,
+          "use_fingerprints": true
+        },
+        "created_at": "2026-12-03T17:39:31.424093+00:00",
+        "feature_metadata": {
+          "class_distribution": {
+            "0": 7456,
+            "1": 22903
+          },
+          "data_audit": {
+            "activity_threshold_nm": 10000.0,
+            "aggregation_policy": "target_canonical_smiles_agreement_exact_median_v1",
+            "ambiguous_groups_dropped": 0,
+            "ambiguous_rows_dropped": 0,
+            "conflicting_duplicate_groups": 0,
+            "conflicting_duplicate_rows": 0,
+            "dedup_group_columns": [
+              "target_name",
+              "_canonical_smiles"
+            ],
+            "duplicate_groups_collapsed": 5628,
+            "duplicate_policy": "Require agreement among decisive labels per target and curated canonical SMILES; take the median of point measurements only.",
+            "duplicate_rows_collapsed": 8803,
+            "exclusion_counts": {
+              "inconclusive_bound": 54,
+              "invalid_activity": 0,
+              "invalid_smiles": 0,
+              "invalid_units": 0,
+              "missing_activity": 0,
+              "missing_smiles": 0,
+              "non_positive_activity": 0,
+              "unsupported_relation": 0
+            },
+            "groups_before_label_exclusions": 30359,
+            "input_observations": 39162,
+            "input_rows": 30359,
+            "invalid_activity_rows": 0,
+            "invalid_label_rows": 0,
+            "invalid_smiles_rows": 0,
+            "legacy_label_aliases_normalized": 0,
+            "qualifier_policy": "directional_bounds_v1",
+            "retained_observations": 39162,
+            "rows_after_activity_filter": 39162,
+            "rows_after_smiles_filter": 39162
+          },
+          "descriptor_names": [
+            "MolWt",
+            "MolLogP",
+            "NumHDonors",
+            "NumHAcceptors",
+            "TPSA"
+          ],
+          "feature_count": 2058,
+          "feature_order": [
+            "fingerprints",
+            "one_hot",
+            "descriptors"
+          ],
+          "fingerprint_bits": 2048,
+          "fingerprint_radius": 3,
+          "fingerprint_type": "Morgan",
+          "one_hot_categories": [
+            [
+              "AChE",
+              "BACE1",
+              "COX-2",
+              "MAO-B",
+              "VISFATIN"
+            ]
+          ],
+          "one_hot_column": "target_name",
+          "row_count": 30359,
+          "split_strategy": "scaffold",
+          "use_descriptors": true,
+          "use_fingerprints": true
+        },
+        "input": {
+          "path": "backend/experiments/b8-refit/corrected_training.csv",
+          "rows_read": 30359,
+          "sha256": "6fad2c3b1dceab7a0a78a273565ab25bb3989bd9bf3bb952065f30976a9de3df"
+        },
+        "software": {
+          "numpy": "2.4.4",
+          "pandas": "3.0.3",
+          "platform": "Windows-11-10.0.26200-SP0",
+          "python": "3.12.0",
+          "rdkit": "2026.03.1",
+          "scikit_learn": "1.8.0"
+        },
+        "split_metadata": {
+          "imputer_strategy": "mean",
+          "resampling": false,
+          "scaffold_overlap_groups": 0,
+          "seed": 42,
+          "split_strategy": "scaffold",
+          "test_class_distribution": {
+            "0": 1358,
+            "1": 4521
+          },
+          "test_rows": 5879,
+          "test_scaffold_groups": 2179,
+          "test_size": 0.2,
+          "train_class_distribution": {
+            "0": 6098,
+            "1": 18382
+          },
+          "train_rows_after_resampling": 24480,
+          "train_rows_before_resampling": 24480,
+          "train_scaffold_groups": 8714
+        }
+      },
+      "results_path": "seed-42/results.json"
+    },
+    "77": {
+      "manifest": {
+        "baselines": {
+          "majority_class": {
+            "accuracy": 0.7572050938337802,
+            "balanced_accuracy": 0.5,
+            "class": 1,
+            "f1": 0.8618289310574998,
+            "mcc": 0.0,
+            "no_skill_pr_auc": 0.7572050938337802,
+            "precision": 0.7572050938337802,
+            "recall": 1.0,
+            "specificity": 0.0,
+            "test_active_fraction": 0.7572050938337802,
+            "train_active_fraction": 0.7537206346603256
+          }
+        },
+        "configuration": {
+          "activity_threshold_nm": 10000.0,
+          "descriptors": [
+            "MolWt",
+            "MolLogP",
+            "NumHDonors",
+            "NumHAcceptors",
+            "TPSA"
+          ],
+          "fingerprint_bits": 2048,
+          "fingerprint_radius": 3,
+          "fingerprint_type": "Morgan",
+          "imputer_strategy": "mean",
+          "models": [
+            "RandomForestClassifier",
+            "RandomForestClassifier200"
+          ],
+          "one_hot_column": "target_name",
+          "resampling": false,
+          "seed": 77,
+          "split_strategy": "scaffold",
+          "test_size": 0.2,
+          "use_descriptors": true,
+          "use_fingerprints": true
+        },
+        "created_at": "2026-12-03T17:41:14.874528+00:00",
+        "feature_metadata": {
+          "class_distribution": {
+            "0": 7456,
+            "1": 22903
+          },
+          "data_audit": {
+            "activity_threshold_nm": 10000.0,
+            "aggregation_policy": "target_canonical_smiles_agreement_exact_median_v1",
+            "ambiguous_groups_dropped": 0,
+            "ambiguous_rows_dropped": 0,
+            "conflicting_duplicate_groups": 0,
+            "conflicting_duplicate_rows": 0,
+            "dedup_group_columns": [
+              "target_name",
+              "_canonical_smiles"
+            ],
+            "duplicate_groups_collapsed": 5628,
+            "duplicate_policy": "Require agreement among decisive labels per target and curated canonical SMILES; take the median of point measurements only.",
+            "duplicate_rows_collapsed": 8803,
+            "exclusion_counts": {
+              "inconclusive_bound": 54,
+              "invalid_activity": 0,
+              "invalid_smiles": 0,
+              "invalid_units": 0,
+              "missing_activity": 0,
+              "missing_smiles": 0,
+              "non_positive_activity": 0,
+              "unsupported_relation": 0
+            },
+            "groups_before_label_exclusions": 30359,
+            "input_observations": 39162,
+            "input_rows": 30359,
+            "invalid_activity_rows": 0,
+            "invalid_label_rows": 0,
+            "invalid_smiles_rows": 0,
+            "legacy_label_aliases_normalized": 0,
+            "qualifier_policy": "directional_bounds_v1",
+            "retained_observations": 39162,
+            "rows_after_activity_filter": 39162,
+            "rows_after_smiles_filter": 39162
+          },
+          "descriptor_names": [
+            "MolWt",
+            "MolLogP",
+            "NumHDonors",
+            "NumHAcceptors",
+            "TPSA"
+          ],
+          "feature_count": 2058,
+          "feature_order": [
+            "fingerprints",
+            "one_hot",
+            "descriptors"
+          ],
+          "fingerprint_bits": 2048,
+          "fingerprint_radius": 3,
+          "fingerprint_type": "Morgan",
+          "one_hot_categories": [
+            [
+              "AChE",
+              "BACE1",
+              "COX-2",
+              "MAO-B",
+              "VISFATIN"
+            ]
+          ],
+          "one_hot_column": "target_name",
+          "row_count": 30359,
+          "split_strategy": "scaffold",
+          "use_descriptors": true,
+          "use_fingerprints": true
+        },
+        "input": {
+          "path": "backend/experiments/b8-refit/corrected_training.csv",
+          "rows_read": 30359,
+          "sha256": "6fad2c3b1dceab7a0a78a273565ab25bb3989bd9bf3bb952065f30976a9de3df"
+        },
+        "software": {
+          "numpy": "2.4.4",
+          "pandas": "3.0.3",
+          "platform": "Windows-11-10.0.26200-SP0",
+          "python": "3.12.0",
+          "rdkit": "2026.03.1",
+          "scikit_learn": "1.8.0"
+        },
+        "split_metadata": {
+          "imputer_strategy": "mean",
+          "resampling": false,
+          "scaffold_overlap_groups": 0,
+          "seed": 77,
+          "split_strategy": "scaffold",
+          "test_class_distribution": {
+            "0": 1449,
+            "1": 4519
+          },
+          "test_rows": 5968,
+          "test_scaffold_groups": 2179,
+          "test_size": 0.2,
+          "train_class_distribution": {
+            "0": 6007,
+            "1": 18384
+          },
+          "train_rows_after_resampling": 24391,
+          "train_rows_before_resampling": 24391,
+          "train_scaffold_groups": 8714
+        }
+      },
+      "results_path": "seed-77/results.json"
+    }
+  },
+  "seeds": [
+    13,
+    42,
+    77
+  ],
+  "split_strategy": "scaffold"
+}

@@ -768,5 +768,63 @@
   "network": true,
   "verify": true,
   "status": "queued"
+ },
+ {
+  "id": "B8_refit_served_model",
+  "title": "Refit the served AD Predict model on the corrected labels (no deploy)",
+  "model": "gpt-6.2-sol",
+  "effort": "high",
+  "mode": "write",
+  "paths": [
+   "backend/experiments/b8-refit/",
+   "backend/experiments/build_builtin_ad_model.py",
+   "backend/tests/"
+  ],
+  "network": true,
+  "verify": true,
+  "status": "done",
+  "account": "w03",
+  "started": "2026-12-03_1932",
+  "finished": "2026-12-03_1945",
+  "threadId": "01a23cf6-ca79-7c02-bde4-75d564d095ef",
+  "last_account": "res01",
+  "report": "revision_app/reports/B8_refit_served_model_REPORT.md"
+ },
+ {
+  "id": "B8_refit_served_model__verify",
+  "title": "Cross-check of B8_refit_served_model",
+  "model": "gpt-6.2-astra",
+  "effort": "high",
+  "mode": "read",
+  "paths": [],
+  "brief": "_verify_B8_refit_served_model",
+  "verify_of": "B8_refit_served_model",
+  "status": "done",
+  "account": "w07",
+  "started": "2026-12-03_1945",
+  "finished": "2026-12-03_1954",
+  "report": "revision_app/reports/B8_refit_served_model__verify_REPORT.md",
+  "threadId": "01a23d03-18d9-79e0-9675-668c8a1ad95a"
+ },
+ {
+  "id": "B8_refit_served_model_fix",
+  "title": "Fix cross-check findings of B8_refit_served_model",
+  "model": "gpt-6.2-sol",
+  "effort": "medium",
+  "mode": "write",
+  "paths": [
+   "backend/experiments/b8-refit/",
+   "backend/experiments/build_builtin_ad_model.py",
+   "backend/tests/",
+   "revision_app/reports/B8_refit_served_model_REPORT.md"
+  ],
+  "network": true,
+  "verify": false,
+  "status": "done",
+  "account": "w04",
+  "started": "2026-12-03_1955",
+  "finished": "2026-12-03_2006",
+  "report": "revision_app/reports/B8_refit_served_model_fix_REPORT.md",
+  "threadId": "01a23d0b-fbb8-70a2-9973-db75ccec1e8c"
  }
 ]

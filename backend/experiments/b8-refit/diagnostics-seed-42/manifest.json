@@ -1,0 +1,285 @@
+{
+  "applicability_domain": {
+    "performance_by_target_and_status": "applicability_domain_performance.json",
+    "pooled": {
+      "max": 1.0,
+      "median": 0.6506024096385542,
+      "min": 0.16037735849056603,
+      "n": 5879,
+      "q10": 0.391304347826087,
+      "q25": 0.5167602996254682,
+      "q75": 0.7325581395348837,
+      "q90": 0.8181818181818182
+    },
+    "similarity_definition": "maximum Morgan/Tanimoto similarity from each test compound to any training compound",
+    "target_specific": {
+      "AChE": {
+        "coverage_in_domain": 0.7313304721030043,
+        "coverage_in_or_borderline": 0.9484978540772532,
+        "median_max_similarity": 0.6447368421052632,
+        "n": 1165,
+        "status_counts": {
+          "BORDERLINE": 253,
+          "IN_DOMAIN": 852,
+          "OUT_OF_DOMAIN": 60
+        },
+        "training_reference_n": 5336
+      },
+      "BACE1": {
+        "coverage_in_domain": 0.9028822055137845,
+        "coverage_in_or_borderline": 0.9718045112781954,
+        "median_max_similarity": 0.6808510638297872,
+        "n": 1596,
+        "status_counts": {
+          "BORDERLINE": 110,
+          "IN_DOMAIN": 1441,
+          "OUT_OF_DOMAIN": 45
+        },
+        "training_reference_n": 6880
+      },
+      "COX-2": {
+        "coverage_in_domain": 0.48936170212765956,
+        "coverage_in_or_borderline": 0.9053191489361702,
+        "median_max_similarity": 0.49158177702320316,
+        "n": 940,
+        "status_counts": {
+          "BORDERLINE": 391,
+          "IN_DOMAIN": 460,
+          "OUT_OF_DOMAIN": 89
+        },
+        "training_reference_n": 4232
+      },
+      "MAO-B": {
+        "coverage_in_domain": 0.6102803738317757,
+        "coverage_in_or_borderline": 0.9280373831775701,
+        "median_max_similarity": 0.5463440244368079,
+        "n": 1070,
+        "status_counts": {
+          "BORDERLINE": 340,
+          "IN_DOMAIN": 653,
+          "OUT_OF_DOMAIN": 77
+        },
+        "training_reference_n": 4693
+      },
+      "VISFATIN": {
+        "coverage_in_domain": 0.990072202166065,
+        "coverage_in_or_borderline": 0.9990974729241877,
+        "median_max_similarity": 0.7065942028985508,
+        "n": 1108,
+        "status_counts": {
+          "BORDERLINE": 10,
+          "IN_DOMAIN": 1097,
+          "OUT_OF_DOMAIN": 1
+        },
+        "training_reference_n": 3339
+      }
+    }
+  },
+  "calibration": {
+    "bin_count": 10,
+    "expected_calibration_error": 0.04459126013516014
+  },
+  "configuration": {
+    "activity_threshold_nm": 10000.0,
+    "calibration_bins": 10,
+    "descriptors": [
+      "MolWt",
+      "MolLogP",
+      "NumHDonors",
+      "NumHAcceptors",
+      "TPSA"
+    ],
+    "fingerprint_bits": 2048,
+    "fingerprint_radius": 3,
+    "fingerprint_type": "Morgan",
+    "imputer_strategy": "mean",
+    "model": "RandomForestClassifier",
+    "one_hot_column": "target_name",
+    "resampling": false,
+    "seed": 42,
+    "split_strategy": "scaffold",
+    "test_size": 0.2
+  },
+  "created_at": "2026-12-03T17:07:53.110961+00:00",
+  "data_audit": {
+    "activity_threshold_nm": 10000.0,
+    "aggregation_policy": "target_canonical_smiles_agreement_exact_median_v1",
+    "ambiguous_groups_dropped": 0,
+    "ambiguous_rows_dropped": 0,
+    "conflicting_duplicate_groups": 0,
+    "conflicting_duplicate_rows": 0,
+    "dedup_group_columns": [
+      "target_name",
+      "_canonical_smiles"
+    ],
+    "duplicate_groups_collapsed": 5628,
+    "duplicate_policy": "Require agreement among decisive labels per target and curated canonical SMILES; take the median of point measurements only.",
+    "duplicate_rows_collapsed": 8803,
+    "exclusion_counts": {
+      "inconclusive_bound": 54,
+      "invalid_activity": 0,
+      "invalid_smiles": 0,
+      "invalid_units": 0,
+      "missing_activity": 0,
+      "missing_smiles": 0,
+      "non_positive_activity": 0,
+      "unsupported_relation": 0
+    },
+    "groups_before_label_exclusions": 30359,
+    "input_observations": 39162,
+    "input_rows": 30359,
+    "invalid_activity_rows": 0,
+    "invalid_label_rows": 0,
+    "invalid_smiles_rows": 0,
+    "legacy_label_aliases_normalized": 0,
+    "qualifier_policy": "directional_bounds_v1",
+    "retained_observations": 39162,
+    "rows_after_activity_filter": 39162,
+    "rows_after_smiles_filter": 39162
+  },
+  "feature_metadata": {
+    "class_distribution": {
+      "0": 7456,
+      "1": 22903
+    },
+    "data_audit": {
+      "activity_threshold_nm": 10000.0,
+      "aggregation_policy": "target_canonical_smiles_agreement_exact_median_v1",
+      "ambiguous_groups_dropped": 0,
+      "ambiguous_rows_dropped": 0,
+      "conflicting_duplicate_groups": 0,
+      "conflicting_duplicate_rows": 0,
+      "dedup_group_columns": [
+        "target_name",
+        "_canonical_smiles"
+      ],
+      "duplicate_groups_collapsed": 5628,
+      "duplicate_policy": "Require agreement among decisive labels per target and curated canonical SMILES; take the median of point measurements only.",
+      "duplicate_rows_collapsed": 8803,
+      "exclusion_counts": {
+        "inconclusive_bound": 54,
+        "invalid_activity": 0,
+        "invalid_smiles": 0,
+        "invalid_units": 0,
+        "missing_activity": 0,
+        "missing_smiles": 0,
+        "non_positive_activity": 0,
+        "unsupported_relation": 0
+      },
+      "groups_before_label_exclusions": 30359,
+      "input_observations": 39162,
+      "input_rows": 30359,
+      "invalid_activity_rows": 0,
+      "invalid_label_rows": 0,
+      "invalid_smiles_rows": 0,
+      "legacy_label_aliases_normalized": 0,
+      "qualifier_policy": "directional_bounds_v1",
+      "retained_observations": 39162,
+      "rows_after_activity_filter": 39162,
+      "rows_after_smiles_filter": 39162
+    },
+    "descriptor_names": [
+      "MolWt",
+      "MolLogP",
+      "NumHDonors",
+      "NumHAcceptors",
+      "TPSA"
+    ],
+    "feature_count": 2058,
+    "feature_order": [
+      "fingerprints",
+      "one_hot",
+      "descriptors"
+    ],
+    "fingerprint_bits": 2048,
+    "fingerprint_radius": 3,
+    "fingerprint_type": "Morgan",
+    "one_hot_categories": [
+      [
+        "AChE",
+        "BACE1",
+        "COX-2",
+        "MAO-B",
+        "VISFATIN"
+      ]
+    ],
+    "one_hot_column": "target_name",
+    "row_count": 30359,
+    "split_strategy": "scaffold",
+    "use_descriptors": true,
+    "use_fingerprints": true
+  },
+  "held_out_metrics": {
+    "accuracy": 0.8511651641435618,
+    "active": 4521,
+    "balanced_accuracy": 0.7185348263495603,
+    "brier_score": 0.10694231172528383,
+    "confusion_matrix": [
+      [
+        641,
+        717
+      ],
+      [
+        158,
+        4363
+      ]
+    ],
+    "f1": 0.908863660035413,
+    "inactive": 1358,
+    "log_loss": 0.3383379948319031,
+    "mcc": 0.5375421767306058,
+    "n": 5879,
+    "pr_auc": 0.9648600439648876,
+    "precision": 0.8588582677165354,
+    "recall": 0.9650519796505198,
+    "roc_auc": 0.8965780375593002,
+    "specificity": 0.47201767304860087
+  },
+  "input": {
+    "path": "backend/experiments/b8-refit/corrected_training.csv",
+    "rows_read": 30359,
+    "sha256": "6fad2c3b1dceab7a0a78a273565ab25bb3989bd9bf3bb952065f30976a9de3df"
+  },
+  "outputs": {
+    "applicability_domain": "applicability_domain_summary.json",
+    "applicability_domain_performance": "applicability_domain_performance.json",
+    "calibration": "calibration_bins.json",
+    "per_target_metrics": "per_target_metrics.json",
+    "predictions": "seed-42-randomforest-test-predictions.csv"
+  },
+  "purpose": "Descriptive held-out diagnostics; not model selection or threshold tuning.",
+  "runtime_seconds": {
+    "feature_and_split": 63.33542210000087,
+    "fit_and_predict": 16.51429900000221,
+    "nearest_neighbor_similarity": 23.209101700002066,
+    "total": 375.49456530000316
+  },
+  "software": {
+    "numpy": "2.4.4",
+    "pandas": "3.0.3",
+    "python": "3.12.0",
+    "rdkit": "2026.03.1",
+    "scikit_learn": "1.8.0"
+  },
+  "split_metadata": {
+    "imputer_strategy": "mean",
+    "resampling": false,
+    "scaffold_overlap_groups": 0,
+    "seed": 42,
+    "split_strategy": "scaffold",
+    "test_class_distribution": {
+      "0": 1358,
+      "1": 4521
+    },
+    "test_rows": 5879,
+    "test_scaffold_groups": 2179,
+    "test_size": 0.2,
+    "train_class_distribution": {
+      "0": 6098,
+      "1": 18382
+    },
+    "train_rows_after_resampling": 24480,
+    "train_rows_before_resampling": 24480,
+    "train_scaffold_groups": 8714
+  }
+}

@@ -1,0 +1,85 @@
+{
+  "bins": [
+    {
+      "bin": 0,
+      "count": 76,
+      "lower": 0.0,
+      "mean_probability": 0.05248543233082706,
+      "observed_active_fraction": 0.013157894736842105,
+      "upper": 0.1
+    },
+    {
+      "bin": 1,
+      "count": 111,
+      "lower": 0.1,
+      "mean_probability": 0.14919755469755466,
+      "observed_active_fraction": 0.05405405405405406,
+      "upper": 0.2
+    },
+    {
+      "bin": 2,
+      "count": 132,
+      "lower": 0.2,
+      "mean_probability": 0.2509743867243867,
+      "observed_active_fraction": 0.15151515151515152,
+      "upper": 0.30000000000000004
+    },
+    {
+      "bin": 3,
+      "count": 183,
+      "lower": 0.30000000000000004,
+      "mean_probability": 0.3512818110850898,
+      "observed_active_fraction": 0.2185792349726776,
+      "upper": 0.4
+    },
+    {
+      "bin": 4,
+      "count": 267,
+      "lower": 0.4,
+      "mean_probability": 0.44855886287099106,
+      "observed_active_fraction": 0.30337078651685395,
+      "upper": 0.5
+    },
+    {
+      "bin": 5,
+      "count": 507,
+      "lower": 0.5,
+      "mean_probability": 0.5533792148022917,
+      "observed_active_fraction": 0.5305719921104537,
+      "upper": 0.6000000000000001
+    },
+    {
+      "bin": 6,
+      "count": 661,
+      "lower": 0.6000000000000001,
+      "mean_probability": 0.655891452344932,
+      "observed_active_fraction": 0.6338880484114977,
+      "upper": 0.7000000000000001
+    },
+    {
+      "bin": 7,
+      "count": 751,
+      "lower": 0.7000000000000001,
+      "mean_probability": 0.7490499276577839,
+      "observed_active_fraction": 0.8149134487350199,
+      "upper": 0.8
+    },
+    {
+      "bin": 8,
+      "count": 898,
+      "lower": 0.8,
+      "mean_probability": 0.8463129441086011,
+      "observed_active_fraction": 0.9020044543429844,
+      "upper": 0.9
+    },
+    {
+      "bin": 9,
+      "count": 2293,
+      "lower": 0.9,
+      "mean_probability": 0.966488531347995,
+      "observed_active_fraction": 0.9869167030091583,
+      "upper": 1.0
+    }
+  ],
+  "expected_calibration_error": 0.04459126013516014
+}

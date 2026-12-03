@@ -1,0 +1,1105 @@
+{
+  "model_sha256": {
+    "legacy": "50cf46e3bdd2cc5664471061e1c822cec1acce0ae44578cb6c150b1581cbba67",
+    "refit": "3b925f18a790b3cda8b7ea5c491f82a9c10f70cb80385e86a714a87bde7e7890"
+  },
+  "panel_sha256": "e8e356c46f71b38a4405e4b75bfedee12d1d30c5bf2cae879e7e488d6928fe9e",
+  "examples": {
+    "legacy": {
+      "Donepezil": {
+        "MAO-B": {
+          "applicability_domain": {
+            "max_similarity": 1.0,
+            "reference_scope": "target_specific",
+            "reference_target": "MAO-B",
+            "status": "IN_DOMAIN"
+          },
+          "confidence": 0.665,
+          "curated_smiles": "COc1cc2c(cc1OC)C(=O)C(CC1CCN(Cc3ccccc3)CC1)C2",
+          "prediction": "Inactive",
+          "smiles": "COC1=C(C=C2C(=C1)CC(C2=O)CC3CCN(CC3)CC4=CC=CC=C4)OC",
+          "target_protein": "MAO-B"
+        },
+        "COX-2": {
+          "applicability_domain": {
+            "max_similarity": 0.28,
+            "reference_scope": "target_specific",
+            "reference_target": "COX-2",
+            "status": "OUT_OF_DOMAIN"
+          },
+          "confidence": 0.76,
+          "curated_smiles": "COc1cc2c(cc1OC)C(=O)C(CC1CCN(Cc3ccccc3)CC1)C2",
+          "prediction": "Active",
+          "smiles": "COC1=C(C=C2C(=C1)CC(C2=O)CC3CCN(CC3)CC4=CC=CC=C4)OC",
+          "target_protein": "COX-2"
+        },
+        "VISFATIN": {
+          "applicability_domain": {
+            "max_similarity": 0.2641509433962264,
+            "reference_scope": "target_specific",
+            "reference_target": "VISFATIN",
+            "status": "OUT_OF_DOMAIN"
+          },
+          "confidence": 0.8,
+          "curated_smiles": "COc1cc2c(cc1OC)C(=O)C(CC1CCN(Cc3ccccc3)CC1)C2",
+          "prediction": "Active",
+          "smiles": "COC1=C(C=C2C(=C1)CC(C2=O)CC3CCN(CC3)CC4=CC=CC=C4)OC",
+          "target_protein": "VISFATIN"
+        },
+        "BACE1": {
+          "applicability_domain": {
+            "max_similarity": 1.0,
+            "reference_scope": "target_specific",
+            "reference_target": "BACE1",
+            "status": "IN_DOMAIN"
+          },
+          "confidence": 0.915,
+          "curated_smiles": "COc1cc2c(cc1OC)C(=O)C(CC1CCN(Cc3ccccc3)CC1)C2",
+          "prediction": "Active",
+          "smiles": "COC1=C(C=C2C(=C1)CC(C2=O)CC3CCN(CC3)CC4=CC=CC=C4)OC",
+          "target_protein": "BACE1"
+        },
+        "AChE": {
+          "applicability_domain": {
+            "max_similarity": 1.0,
+            "reference_scope": "target_specific",
+            "reference_target": "AChE",
+            "status": "IN_DOMAIN"
+          },
+          "confidence": 0.88,
+          "curated_smiles": "COc1cc2c(cc1OC)C(=O)C(CC1CCN(Cc3ccccc3)CC1)C2",
+          "prediction": "Active",
+          "smiles": "COC1=C(C=C2C(=C1)CC(C2=O)CC3CCN(CC3)CC4=CC=CC=C4)OC",
+          "target_protein": "AChE"
+        }
+      },
+      "Rivastigmine": {
+        "MAO-B": {
+          "applicability_domain": {
+            "max_similarity": 1.0,
+            "reference_scope": "target_specific",
+            "reference_target": "MAO-B",
+            "status": "IN_DOMAIN"
+          },
+          "confidence": 0.75,
+          "curated_smiles": "CCN(C)C(=O)Oc1cccc([C@H](C)N(C)C)c1",
+          "prediction": "Inactive",
+          "smiles": "CCN(C)C(=O)OC1=CC=CC(=C1)[C@H](C)N(C)C",
+          "target_protein": "MAO-B"
+        },
+        "COX-2": {
+          "applicability_domain": {
+            "max_similarity": 0.2558139534883721,
+            "reference_scope": "target_specific",
+            "reference_target": "COX-2",
+            "status": "OUT_OF_DOMAIN"
+          },
+          "confidence": 0.5,
+          "curated_smiles": "CCN(C)C(=O)Oc1cccc([C@H](C)N(C)C)c1",
+          "prediction": "Inactive",
+          "smiles": "CCN(C)C(=O)OC1=CC=CC(=C1)[C@H](C)N(C)C",
+          "target_protein": "COX-2"
+        },
+        "VISFATIN": {
+          "applicability_domain": {
+            "max_similarity": 0.16666666666666666,
+            "reference_scope": "target_specific",
+            "reference_target": "VISFATIN",
+            "status": "OUT_OF_DOMAIN"
+          },
+          "confidence": 0.615,
+          "curated_smiles": "CCN(C)C(=O)Oc1cccc([C@H](C)N(C)C)c1",
+          "prediction": "Active",
+          "smiles": "CCN(C)C(=O)OC1=CC=CC(=C1)[C@H](C)N(C)C",
+          "target_protein": "VISFATIN"
+        },
+        "BACE1": {
+          "applicability_domain": {
+            "max_similarity": 0.17699115044247787,
+            "reference_scope": "target_specific",
+            "reference_target": "BACE1",
+            "status": "OUT_OF_DOMAIN"
+          },
+          "confidence": 0.5,
+          "curated_smiles": "CCN(C)C(=O)Oc1cccc([C@H](C)N(C)C)c1",
+          "prediction": "Inactive",
+          "smiles": "CCN(C)C(=O)OC1=CC=CC(=C1)[C@H](C)N(C)C",
+          "target_protein": "BACE1"
+        },
+        "AChE": {
+          "applicability_domain": {
+            "max_similarity": 1.0,
+            "reference_scope": "target_specific",
+            "reference_target": "AChE",
+            "status": "IN_DOMAIN"
+          },
+          "confidence": 0.735,
+          "curated_smiles": "CCN(C)C(=O)Oc1cccc([C@H](C)N(C)C)c1",
+          "prediction": "Active",
+          "smiles": "CCN(C)C(=O)OC1=CC=CC(=C1)[C@H](C)N(C)C",
+          "target_protein": "AChE"
+        }
+      },
+      "Galantamine": {
+        "MAO-B": {
+          "applicability_domain": {
+            "max_similarity": 0.1826086956521739,
+            "reference_scope": "target_specific",
+            "reference_target": "MAO-B",
+            "status": "OUT_OF_DOMAIN"
+          },
+          "confidence": 0.8499166666666667,
+          "curated_smiles": "COc1ccc2c3c1O[C@H]1C[C@@H](O)C=C[C@@]31CCN(C)C2",
+          "prediction": "Active",
+          "smiles": "CN1CC[C@@]23C=C[C@@H](C[C@@H]2OC4=C(C=CC(=C34)C1)OC)O",
+          "target_protein": "MAO-B"
+        },
+        "COX-2": {
+          "applicability_domain": {
+            "max_similarity": 0.18018018018018017,
+            "reference_scope": "target_specific",
+            "reference_target": "COX-2",
+            "status": "OUT_OF_DOMAIN"
+          },
+          "confidence": 0.8854166666666665,
+          "curated_smiles": "COc1ccc2c3c1O[C@H]1C[C@@H](O)C=C[C@@]31CCN(C)C2",
+          "prediction": "Active",
+          "smiles": "CN1CC[C@@]23C=C[C@@H](C[C@@H]2OC4=C(C=CC(=C34)C1)OC)O",
+          "target_protein": "COX-2"
+        },
+        "VISFATIN": {
+          "applicability_domain": {
+            "max_similarity": 0.15789473684210525,
+            "reference_scope": "target_specific",
+            "reference_target": "VISFATIN",
+            "status": "OUT_OF_DOMAIN"
+          },
+          "confidence": 0.89875,
+          "curated_smiles": "COc1ccc2c3c1O[C@H]1C[C@@H](O)C=C[C@@]31CCN(C)C2",
+          "prediction": "Active",
+          "smiles": "CN1CC[C@@]23C=C[C@@H](C[C@@H]2OC4=C(C=CC(=C34)C1)OC)O",
+          "target_protein": "VISFATIN"
+        },
+        "BACE1": {
+          "applicability_domain": {
+            "max_similarity": 0.18584070796460178,
+            "reference_scope": "target_specific",
+            "reference_target": "BACE1",
+            "status": "OUT_OF_DOMAIN"
+          },
+          "confidence": 0.8590833333333333,
+          "curated_smiles": "COc1ccc2c3c1O[C@H]1C[C@@H](O)C=C[C@@]31CCN(C)C2",
+          "prediction": "Active",
+          "smiles": "CN1CC[C@@]23C=C[C@@H](C[C@@H]2OC4=C(C=CC(=C34)C1)OC)O",
+          "target_protein": "BACE1"
+        },
+        "AChE": {
+          "applicability_domain": {
+            "max_similarity": 1.0,
+            "reference_scope": "target_specific",
+            "reference_target": "AChE",
+            "status": "IN_DOMAIN"
+          },
+          "confidence": 0.9274166666666666,
+          "curated_smiles": "COc1ccc2c3c1O[C@H]1C[C@@H](O)C=C[C@@]31CCN(C)C2",
+          "prediction": "Active",
+          "smiles": "CN1CC[C@@]23C=C[C@@H](C[C@@H]2OC4=C(C=CC(=C34)C1)OC)O",
+          "target_protein": "AChE"
+        }
+      },
+      "Memantine": {
+        "MAO-B": {
+          "applicability_domain": {
+            "max_similarity": 0.19047619047619047,
+            "reference_scope": "target_specific",
+            "reference_target": "MAO-B",
+            "status": "OUT_OF_DOMAIN"
+          },
+          "confidence": 0.7175,
+          "curated_smiles": "CC12CC3CC(C)(C1)CC(N)(C3)C2",
+          "prediction": "Active",
+          "smiles": "CC12CC3CC(C1)(CC(C3)(C2)N)C",
+          "target_protein": "MAO-B"
+        },
+        "COX-2": {
+          "applicability_domain": {
+            "max_similarity": 0.18518518518518517,
+            "reference_scope": "target_specific",
+            "reference_target": "COX-2",
+            "status": "OUT_OF_DOMAIN"
+          },
+          "confidence": 0.7725,
+          "curated_smiles": "CC12CC3CC(C)(C1)CC(N)(C3)C2",
+          "prediction": "Active",
+          "smiles": "CC12CC3CC(C1)(CC(C3)(C2)N)C",
+          "target_protein": "COX-2"
+        },
+        "VISFATIN": {
+          "applicability_domain": {
+            "max_similarity": 0.09722222222222222,
+            "reference_scope": "target_specific",
+            "reference_target": "VISFATIN",
+            "status": "OUT_OF_DOMAIN"
+          },
+          "confidence": 0.7925,
+          "curated_smiles": "CC12CC3CC(C)(C1)CC(N)(C3)C2",
+          "prediction": "Active",
+          "smiles": "CC12CC3CC(C1)(CC(C3)(C2)N)C",
+          "target_protein": "VISFATIN"
+        },
+        "BACE1": {
+          "applicability_domain": {
+            "max_similarity": 0.11842105263157894,
+            "reference_scope": "target_specific",
+            "reference_target": "BACE1",
+            "status": "OUT_OF_DOMAIN"
+          },
+          "confidence": 0.7,
+          "curated_smiles": "CC12CC3CC(C)(C1)CC(N)(C3)C2",
+          "prediction": "Active",
+          "smiles": "CC12CC3CC(C1)(CC(C3)(C2)N)C",
+          "target_protein": "BACE1"
+        },
+        "AChE": {
+          "applicability_domain": {
+            "max_similarity": 1.0,
+            "reference_scope": "target_specific",
+            "reference_target": "AChE",
+            "status": "IN_DOMAIN"
+          },
+          "confidence": 0.7675,
+          "curated_smiles": "CC12CC3CC(C)(C1)CC(N)(C3)C2",
+          "prediction": "Active",
+          "smiles": "CC12CC3CC(C1)(CC(C3)(C2)N)C",
+          "target_protein": "AChE"
+        }
+      },
+      "Celecoxib": {
+        "MAO-B": {
+          "applicability_domain": {
+            "max_similarity": 0.26582278481012656,
+            "reference_scope": "target_specific",
+            "reference_target": "MAO-B",
+            "status": "OUT_OF_DOMAIN"
+          },
+          "confidence": 0.96,
+          "curated_smiles": "Cc1ccc(-c2cc(C(F)(F)F)nn2-c2ccc(S(N)(=O)=O)cc2)cc1",
+          "prediction": "Active",
+          "smiles": "CC1=CC=C(C=C1)C2=CC(=NN2C3=CC=C(C=C3)S(=O)(=O)N)C(F)(F)F",
+          "target_protein": "MAO-B"
+        },
+        "COX-2": {
+          "applicability_domain": {
+            "max_similarity": 1.0,
+            "reference_scope": "target_specific",
+            "reference_target": "COX-2",
+            "status": "IN_DOMAIN"
+          },
+          "confidence": 1.0,
+          "curated_smiles": "Cc1ccc(-c2cc(C(F)(F)F)nn2-c2ccc(S(N)(=O)=O)cc2)cc1",
+          "prediction": "Active",
+          "smiles": "CC1=CC=C(C=C1)C2=CC(=NN2C3=CC=C(C=C3)S(=O)(=O)N)C(F)(F)F",
+          "target_protein": "COX-2"
+        },
+        "VISFATIN": {
+          "applicability_domain": {
+            "max_similarity": 0.17045454545454544,
+            "reference_scope": "target_specific",
+            "reference_target": "VISFATIN",
+            "status": "OUT_OF_DOMAIN"
+          },
+          "confidence": 0.99,
+          "curated_smiles": "Cc1ccc(-c2cc(C(F)(F)F)nn2-c2ccc(S(N)(=O)=O)cc2)cc1",
+          "prediction": "Active",
+          "smiles": "CC1=CC=C(C=C1)C2=CC(=NN2C3=CC=C(C=C3)S(=O)(=O)N)C(F)(F)F",
+          "target_protein": "VISFATIN"
+        },
+        "BACE1": {
+          "applicability_domain": {
+            "max_similarity": 0.20454545454545456,
+            "reference_scope": "target_specific",
+            "reference_target": "BACE1",
+            "status": "OUT_OF_DOMAIN"
+          },
+          "confidence": 0.975,
+          "curated_smiles": "Cc1ccc(-c2cc(C(F)(F)F)nn2-c2ccc(S(N)(=O)=O)cc2)cc1",
+          "prediction": "Active",
+          "smiles": "CC1=CC=C(C=C1)C2=CC(=NN2C3=CC=C(C=C3)S(=O)(=O)N)C(F)(F)F",
+          "target_protein": "BACE1"
+        },
+        "AChE": {
+          "applicability_domain": {
+            "max_similarity": 0.2604166666666667,
+            "reference_scope": "target_specific",
+            "reference_target": "AChE",
+            "status": "OUT_OF_DOMAIN"
+          },
+          "confidence": 0.99,
+          "curated_smiles": "Cc1ccc(-c2cc(C(F)(F)F)nn2-c2ccc(S(N)(=O)=O)cc2)cc1",
+          "prediction": "Active",
+          "smiles": "CC1=CC=C(C=C1)C2=CC(=NN2C3=CC=C(C=C3)S(=O)(=O)N)C(F)(F)F",
+          "target_protein": "AChE"
+        }
+      },
+      "Tacrine": {
+        "MAO-B": {
+          "applicability_domain": {
+            "max_similarity": 0.425531914893617,
+            "reference_scope": "target_specific",
+            "reference_target": "MAO-B",
+            "status": "BORDERLINE"
+          },
+          "confidence": 0.895,
+          "curated_smiles": "Nc1c2c(nc3ccccc13)CCCC2",
+          "prediction": "Active",
+          "smiles": "C1CCC2=NC3=CC=CC=C3C(=C2C1)N",
+          "target_protein": "MAO-B"
+        },
+        "COX-2": {
+          "applicability_domain": {
+            "max_similarity": 0.22784810126582278,
+            "reference_scope": "target_specific",
+            "reference_target": "COX-2",
+            "status": "OUT_OF_DOMAIN"
+          },
+          "confidence": 0.955,
+          "curated_smiles": "Nc1c2c(nc3ccccc13)CCCC2",
+          "prediction": "Active",
+          "smiles": "C1CCC2=NC3=CC=CC=C3C(=C2C1)N",
+          "target_protein": "COX-2"
+        },
+        "VISFATIN": {
+          "applicability_domain": {
+            "max_similarity": 0.14705882352941177,
+            "reference_scope": "target_specific",
+            "reference_target": "VISFATIN",
+            "status": "OUT_OF_DOMAIN"
+          },
+          "confidence": 0.945,
+          "curated_smiles": "Nc1c2c(nc3ccccc13)CCCC2",
+          "prediction": "Active",
+          "smiles": "C1CCC2=NC3=CC=CC=C3C(=C2C1)N",
+          "target_protein": "VISFATIN"
+        },
+        "BACE1": {
+          "applicability_domain": {
+            "max_similarity": 0.46875,
+            "reference_scope": "target_specific",
+            "reference_target": "BACE1",
+            "status": "BORDERLINE"
+          },
+          "confidence": 0.865,
+          "curated_smiles": "Nc1c2c(nc3ccccc13)CCCC2",
+          "prediction": "Active",
+          "smiles": "C1CCC2=NC3=CC=CC=C3C(=C2C1)N",
+          "target_protein": "BACE1"
+        },
+        "AChE": {
+          "applicability_domain": {
+            "max_similarity": 1.0,
+            "reference_scope": "target_specific",
+            "reference_target": "AChE",
+            "status": "IN_DOMAIN"
+          },
+          "confidence": 0.995,
+          "curated_smiles": "Nc1c2c(nc3ccccc13)CCCC2",
+          "prediction": "Active",
+          "smiles": "C1CCC2=NC3=CC=CC=C3C(=C2C1)N",
+          "target_protein": "AChE"
+        }
+      },
+      "Rasagiline": {
+        "MAO-B": {
+          "applicability_domain": {
+            "max_similarity": 1.0,
+            "reference_scope": "target_specific",
+            "reference_target": "MAO-B",
+            "status": "IN_DOMAIN"
+          },
+          "confidence": 0.90375,
+          "curated_smiles": "C#CCN[C@@H]1CCc2ccccc21",
+          "prediction": "Active",
+          "smiles": "C#CCN[C@@H]1CCC2=CC=CC=C12",
+          "target_protein": "MAO-B"
+        },
+        "COX-2": {
+          "applicability_domain": {
+            "max_similarity": 0.18085106382978725,
+            "reference_scope": "target_specific",
+            "reference_target": "COX-2",
+            "status": "OUT_OF_DOMAIN"
+          },
+          "confidence": 0.57375,
+          "curated_smiles": "C#CCN[C@@H]1CCc2ccccc21",
+          "prediction": "Active",
+          "smiles": "C#CCN[C@@H]1CCC2=CC=CC=C12",
+          "target_protein": "COX-2"
+        },
+        "VISFATIN": {
+          "applicability_domain": {
+            "max_similarity": 0.22077922077922077,
+            "reference_scope": "target_specific",
+            "reference_target": "VISFATIN",
+            "status": "OUT_OF_DOMAIN"
+          },
+          "confidence": 0.69375,
+          "curated_smiles": "C#CCN[C@@H]1CCc2ccccc21",
+          "prediction": "Active",
+          "smiles": "C#CCN[C@@H]1CCC2=CC=CC=C12",
+          "target_protein": "VISFATIN"
+        },
+        "BACE1": {
+          "applicability_domain": {
+            "max_similarity": 0.28703703703703703,
+            "reference_scope": "target_specific",
+            "reference_target": "BACE1",
+            "status": "OUT_OF_DOMAIN"
+          },
+          "confidence": 0.53,
+          "curated_smiles": "C#CCN[C@@H]1CCc2ccccc21",
+          "prediction": "Active",
+          "smiles": "C#CCN[C@@H]1CCC2=CC=CC=C12",
+          "target_protein": "BACE1"
+        },
+        "AChE": {
+          "applicability_domain": {
+            "max_similarity": 1.0,
+            "reference_scope": "target_specific",
+            "reference_target": "AChE",
+            "status": "IN_DOMAIN"
+          },
+          "confidence": 0.705,
+          "curated_smiles": "C#CCN[C@@H]1CCc2ccccc21",
+          "prediction": "Inactive",
+          "smiles": "C#CCN[C@@H]1CCC2=CC=CC=C12",
+          "target_protein": "AChE"
+        }
+      }
+    },
+    "refit": {
+      "Donepezil": {
+        "MAO-B": {
+          "applicability_domain": {
+            "max_similarity": 1.0,
+            "reference_scope": "target_specific",
+            "reference_target": "MAO-B",
+            "status": "IN_DOMAIN"
+          },
+          "confidence": 0.625,
+          "curated_smiles": "COc1cc2c(cc1OC)C(=O)C(CC1CCN(Cc3ccccc3)CC1)C2",
+          "prediction": "Inactive",
+          "smiles": "COC1=C(C=C2C(=C1)CC(C2=O)CC3CCN(CC3)CC4=CC=CC=C4)OC",
+          "target_protein": "MAO-B"
+        },
+        "COX-2": {
+          "applicability_domain": {
+            "max_similarity": 0.28,
+            "reference_scope": "target_specific",
+            "reference_target": "COX-2",
+            "status": "OUT_OF_DOMAIN"
+          },
+          "confidence": 0.645,
+          "curated_smiles": "COc1cc2c(cc1OC)C(=O)C(CC1CCN(Cc3ccccc3)CC1)C2",
+          "prediction": "Active",
+          "smiles": "COC1=C(C=C2C(=C1)CC(C2=O)CC3CCN(CC3)CC4=CC=CC=C4)OC",
+          "target_protein": "COX-2"
+        },
+        "VISFATIN": {
+          "applicability_domain": {
+            "max_similarity": 0.2641509433962264,
+            "reference_scope": "target_specific",
+            "reference_target": "VISFATIN",
+            "status": "OUT_OF_DOMAIN"
+          },
+          "confidence": 0.715,
+          "curated_smiles": "COc1cc2c(cc1OC)C(=O)C(CC1CCN(Cc3ccccc3)CC1)C2",
+          "prediction": "Active",
+          "smiles": "COC1=C(C=C2C(=C1)CC(C2=O)CC3CCN(CC3)CC4=CC=CC=C4)OC",
+          "target_protein": "VISFATIN"
+        },
+        "BACE1": {
+          "applicability_domain": {
+            "max_similarity": 1.0,
+            "reference_scope": "target_specific",
+            "reference_target": "BACE1",
+            "status": "IN_DOMAIN"
+          },
+          "confidence": 0.865,
+          "curated_smiles": "COc1cc2c(cc1OC)C(=O)C(CC1CCN(Cc3ccccc3)CC1)C2",
+          "prediction": "Active",
+          "smiles": "COC1=C(C=C2C(=C1)CC(C2=O)CC3CCN(CC3)CC4=CC=CC=C4)OC",
+          "target_protein": "BACE1"
+        },
+        "AChE": {
+          "applicability_domain": {
+            "max_similarity": 0.7837837837837838,
+            "reference_scope": "target_specific",
+            "reference_target": "AChE",
+            "status": "IN_DOMAIN"
+          },
+          "confidence": 0.745,
+          "curated_smiles": "COc1cc2c(cc1OC)C(=O)C(CC1CCN(Cc3ccccc3)CC1)C2",
+          "prediction": "Active",
+          "smiles": "COC1=C(C=C2C(=C1)CC(C2=O)CC3CCN(CC3)CC4=CC=CC=C4)OC",
+          "target_protein": "AChE"
+        }
+      },
+      "Rivastigmine": {
+        "MAO-B": {
+          "applicability_domain": {
+            "max_similarity": 1.0,
+            "reference_scope": "target_specific",
+            "reference_target": "MAO-B",
+            "status": "IN_DOMAIN"
+          },
+          "confidence": 0.815,
+          "curated_smiles": "CCN(C)C(=O)Oc1cccc([C@H](C)N(C)C)c1",
+          "prediction": "Inactive",
+          "smiles": "CCN(C)C(=O)OC1=CC=CC(=C1)[C@H](C)N(C)C",
+          "target_protein": "MAO-B"
+        },
+        "COX-2": {
+          "applicability_domain": {
+            "max_similarity": 0.2558139534883721,
+            "reference_scope": "target_specific",
+            "reference_target": "COX-2",
+            "status": "OUT_OF_DOMAIN"
+          },
+          "confidence": 0.81,
+          "curated_smiles": "CCN(C)C(=O)Oc1cccc([C@H](C)N(C)C)c1",
+          "prediction": "Inactive",
+          "smiles": "CCN(C)C(=O)OC1=CC=CC(=C1)[C@H](C)N(C)C",
+          "target_protein": "COX-2"
+        },
+        "VISFATIN": {
+          "applicability_domain": {
+            "max_similarity": 0.16666666666666666,
+            "reference_scope": "target_specific",
+            "reference_target": "VISFATIN",
+            "status": "OUT_OF_DOMAIN"
+          },
+          "confidence": 0.68,
+          "curated_smiles": "CCN(C)C(=O)Oc1cccc([C@H](C)N(C)C)c1",
+          "prediction": "Inactive",
+          "smiles": "CCN(C)C(=O)OC1=CC=CC(=C1)[C@H](C)N(C)C",
+          "target_protein": "VISFATIN"
+        },
+        "BACE1": {
+          "applicability_domain": {
+            "max_similarity": 0.17699115044247787,
+            "reference_scope": "target_specific",
+            "reference_target": "BACE1",
+            "status": "OUT_OF_DOMAIN"
+          },
+          "confidence": 0.7691666666666666,
+          "curated_smiles": "CCN(C)C(=O)Oc1cccc([C@H](C)N(C)C)c1",
+          "prediction": "Inactive",
+          "smiles": "CCN(C)C(=O)OC1=CC=CC(=C1)[C@H](C)N(C)C",
+          "target_protein": "BACE1"
+        },
+        "AChE": {
+          "applicability_domain": {
+            "max_similarity": 0.7058823529411765,
+            "reference_scope": "target_specific",
+            "reference_target": "AChE",
+            "status": "IN_DOMAIN"
+          },
+          "confidence": 0.8066666666666668,
+          "curated_smiles": "CCN(C)C(=O)Oc1cccc([C@H](C)N(C)C)c1",
+          "prediction": "Inactive",
+          "smiles": "CCN(C)C(=O)OC1=CC=CC(=C1)[C@H](C)N(C)C",
+          "target_protein": "AChE"
+        }
+      },
+      "Galantamine": {
+        "MAO-B": {
+          "applicability_domain": {
+            "max_similarity": 0.1826086956521739,
+            "reference_scope": "target_specific",
+            "reference_target": "MAO-B",
+            "status": "OUT_OF_DOMAIN"
+          },
+          "confidence": 0.7303333333333333,
+          "curated_smiles": "COc1ccc2c3c1O[C@H]1C[C@@H](O)C=C[C@@]31CCN(C)C2",
+          "prediction": "Active",
+          "smiles": "CN1CC[C@@]23C=C[C@@H](C[C@@H]2OC4=C(C=CC(=C34)C1)OC)O",
+          "target_protein": "MAO-B"
+        },
+        "COX-2": {
+          "applicability_domain": {
+            "max_similarity": 0.18018018018018017,
+            "reference_scope": "target_specific",
+            "reference_target": "COX-2",
+            "status": "OUT_OF_DOMAIN"
+          },
+          "confidence": 0.7665833333333333,
+          "curated_smiles": "COc1ccc2c3c1O[C@H]1C[C@@H](O)C=C[C@@]31CCN(C)C2",
+          "prediction": "Active",
+          "smiles": "CN1CC[C@@]23C=C[C@@H](C[C@@H]2OC4=C(C=CC(=C34)C1)OC)O",
+          "target_protein": "COX-2"
+        },
+        "VISFATIN": {
+          "applicability_domain": {
+            "max_similarity": 0.15789473684210525,
+            "reference_scope": "target_specific",
+            "reference_target": "VISFATIN",
+            "status": "OUT_OF_DOMAIN"
+          },
+          "confidence": 0.7716666666666666,
+          "curated_smiles": "COc1ccc2c3c1O[C@H]1C[C@@H](O)C=C[C@@]31CCN(C)C2",
+          "prediction": "Active",
+          "smiles": "CN1CC[C@@]23C=C[C@@H](C[C@@H]2OC4=C(C=CC(=C34)C1)OC)O",
+          "target_protein": "VISFATIN"
+        },
+        "BACE1": {
+          "applicability_domain": {
+            "max_similarity": 0.18584070796460178,
+            "reference_scope": "target_specific",
+            "reference_target": "BACE1",
+            "status": "OUT_OF_DOMAIN"
+          },
+          "confidence": 0.7303333333333333,
+          "curated_smiles": "COc1ccc2c3c1O[C@H]1C[C@@H](O)C=C[C@@]31CCN(C)C2",
+          "prediction": "Active",
+          "smiles": "CN1CC[C@@]23C=C[C@@H](C[C@@H]2OC4=C(C=CC(=C34)C1)OC)O",
+          "target_protein": "BACE1"
+        },
+        "AChE": {
+          "applicability_domain": {
+            "max_similarity": 0.7162162162162162,
+            "reference_scope": "target_specific",
+            "reference_target": "AChE",
+            "status": "IN_DOMAIN"
+          },
+          "confidence": 0.7861666666666666,
+          "curated_smiles": "COc1ccc2c3c1O[C@H]1C[C@@H](O)C=C[C@@]31CCN(C)C2",
+          "prediction": "Active",
+          "smiles": "CN1CC[C@@]23C=C[C@@H](C[C@@H]2OC4=C(C=CC(=C34)C1)OC)O",
+          "target_protein": "AChE"
+        }
+      },
+      "Memantine": {
+        "MAO-B": {
+          "applicability_domain": {
+            "max_similarity": 0.19047619047619047,
+            "reference_scope": "target_specific",
+            "reference_target": "MAO-B",
+            "status": "OUT_OF_DOMAIN"
+          },
+          "confidence": 0.7252500000000001,
+          "curated_smiles": "CC12CC3CC(C)(C1)CC(N)(C3)C2",
+          "prediction": "Active",
+          "smiles": "CC12CC3CC(C1)(CC(C3)(C2)N)C",
+          "target_protein": "MAO-B"
+        },
+        "COX-2": {
+          "applicability_domain": {
+            "max_similarity": 0.18518518518518517,
+            "reference_scope": "target_specific",
+            "reference_target": "COX-2",
+            "status": "OUT_OF_DOMAIN"
+          },
+          "confidence": 0.755,
+          "curated_smiles": "CC12CC3CC(C)(C1)CC(N)(C3)C2",
+          "prediction": "Active",
+          "smiles": "CC12CC3CC(C1)(CC(C3)(C2)N)C",
+          "target_protein": "COX-2"
+        },
+        "VISFATIN": {
+          "applicability_domain": {
+            "max_similarity": 0.09722222222222222,
+            "reference_scope": "target_specific",
+            "reference_target": "VISFATIN",
+            "status": "OUT_OF_DOMAIN"
+          },
+          "confidence": 0.775,
+          "curated_smiles": "CC12CC3CC(C)(C1)CC(N)(C3)C2",
+          "prediction": "Active",
+          "smiles": "CC12CC3CC(C1)(CC(C3)(C2)N)C",
+          "target_protein": "VISFATIN"
+        },
+        "BACE1": {
+          "applicability_domain": {
+            "max_similarity": 0.11842105263157894,
+            "reference_scope": "target_specific",
+            "reference_target": "BACE1",
+            "status": "OUT_OF_DOMAIN"
+          },
+          "confidence": 0.7,
+          "curated_smiles": "CC12CC3CC(C)(C1)CC(N)(C3)C2",
+          "prediction": "Active",
+          "smiles": "CC12CC3CC(C1)(CC(C3)(C2)N)C",
+          "target_protein": "BACE1"
+        },
+        "AChE": {
+          "applicability_domain": {
+            "max_similarity": 1.0,
+            "reference_scope": "target_specific",
+            "reference_target": "AChE",
+            "status": "IN_DOMAIN"
+          },
+          "confidence": 0.785,
+          "curated_smiles": "CC12CC3CC(C)(C1)CC(N)(C3)C2",
+          "prediction": "Active",
+          "smiles": "CC12CC3CC(C1)(CC(C3)(C2)N)C",
+          "target_protein": "AChE"
+        }
+      },
+      "Celecoxib": {
+        "MAO-B": {
+          "applicability_domain": {
+            "max_similarity": 0.26582278481012656,
+            "reference_scope": "target_specific",
+            "reference_target": "MAO-B",
+            "status": "OUT_OF_DOMAIN"
+          },
+          "confidence": 0.91,
+          "curated_smiles": "Cc1ccc(-c2cc(C(F)(F)F)nn2-c2ccc(S(N)(=O)=O)cc2)cc1",
+          "prediction": "Active",
+          "smiles": "CC1=CC=C(C=C1)C2=CC(=NN2C3=CC=C(C=C3)S(=O)(=O)N)C(F)(F)F",
+          "target_protein": "MAO-B"
+        },
+        "COX-2": {
+          "applicability_domain": {
+            "max_similarity": 0.7758620689655172,
+            "reference_scope": "target_specific",
+            "reference_target": "COX-2",
+            "status": "IN_DOMAIN"
+          },
+          "confidence": 0.98,
+          "curated_smiles": "Cc1ccc(-c2cc(C(F)(F)F)nn2-c2ccc(S(N)(=O)=O)cc2)cc1",
+          "prediction": "Active",
+          "smiles": "CC1=CC=C(C=C1)C2=CC(=NN2C3=CC=C(C=C3)S(=O)(=O)N)C(F)(F)F",
+          "target_protein": "COX-2"
+        },
+        "VISFATIN": {
+          "applicability_domain": {
+            "max_similarity": 0.17045454545454544,
+            "reference_scope": "target_specific",
+            "reference_target": "VISFATIN",
+            "status": "OUT_OF_DOMAIN"
+          },
+          "confidence": 0.955,
+          "curated_smiles": "Cc1ccc(-c2cc(C(F)(F)F)nn2-c2ccc(S(N)(=O)=O)cc2)cc1",
+          "prediction": "Active",
+          "smiles": "CC1=CC=C(C=C1)C2=CC(=NN2C3=CC=C(C=C3)S(=O)(=O)N)C(F)(F)F",
+          "target_protein": "VISFATIN"
+        },
+        "BACE1": {
+          "applicability_domain": {
+            "max_similarity": 0.20454545454545456,
+            "reference_scope": "target_specific",
+            "reference_target": "BACE1",
+            "status": "OUT_OF_DOMAIN"
+          },
+          "confidence": 0.925,
+          "curated_smiles": "Cc1ccc(-c2cc(C(F)(F)F)nn2-c2ccc(S(N)(=O)=O)cc2)cc1",
+          "prediction": "Active",
+          "smiles": "CC1=CC=C(C=C1)C2=CC(=NN2C3=CC=C(C=C3)S(=O)(=O)N)C(F)(F)F",
+          "target_protein": "BACE1"
+        },
+        "AChE": {
+          "applicability_domain": {
+            "max_similarity": 0.2604166666666667,
+            "reference_scope": "target_specific",
+            "reference_target": "AChE",
+            "status": "OUT_OF_DOMAIN"
+          },
+          "confidence": 0.94,
+          "curated_smiles": "Cc1ccc(-c2cc(C(F)(F)F)nn2-c2ccc(S(N)(=O)=O)cc2)cc1",
+          "prediction": "Active",
+          "smiles": "CC1=CC=C(C=C1)C2=CC(=NN2C3=CC=C(C=C3)S(=O)(=O)N)C(F)(F)F",
+          "target_protein": "AChE"
+        }
+      },
+      "Tacrine": {
+        "MAO-B": {
+          "applicability_domain": {
+            "max_similarity": 0.425531914893617,
+            "reference_scope": "target_specific",
+            "reference_target": "MAO-B",
+            "status": "BORDERLINE"
+          },
+          "confidence": 0.85,
+          "curated_smiles": "Nc1c2c(nc3ccccc13)CCCC2",
+          "prediction": "Active",
+          "smiles": "C1CCC2=NC3=CC=CC=C3C(=C2C1)N",
+          "target_protein": "MAO-B"
+        },
+        "COX-2": {
+          "applicability_domain": {
+            "max_similarity": 0.22784810126582278,
+            "reference_scope": "target_specific",
+            "reference_target": "COX-2",
+            "status": "OUT_OF_DOMAIN"
+          },
+          "confidence": 0.925,
+          "curated_smiles": "Nc1c2c(nc3ccccc13)CCCC2",
+          "prediction": "Active",
+          "smiles": "C1CCC2=NC3=CC=CC=C3C(=C2C1)N",
+          "target_protein": "COX-2"
+        },
+        "VISFATIN": {
+          "applicability_domain": {
+            "max_similarity": 0.14705882352941177,
+            "reference_scope": "target_specific",
+            "reference_target": "VISFATIN",
+            "status": "OUT_OF_DOMAIN"
+          },
+          "confidence": 0.895,
+          "curated_smiles": "Nc1c2c(nc3ccccc13)CCCC2",
+          "prediction": "Active",
+          "smiles": "C1CCC2=NC3=CC=CC=C3C(=C2C1)N",
+          "target_protein": "VISFATIN"
+        },
+        "BACE1": {
+          "applicability_domain": {
+            "max_similarity": 0.46875,
+            "reference_scope": "target_specific",
+            "reference_target": "BACE1",
+            "status": "BORDERLINE"
+          },
+          "confidence": 0.89,
+          "curated_smiles": "Nc1c2c(nc3ccccc13)CCCC2",
+          "prediction": "Active",
+          "smiles": "C1CCC2=NC3=CC=CC=C3C(=C2C1)N",
+          "target_protein": "BACE1"
+        },
+        "AChE": {
+          "applicability_domain": {
+            "max_similarity": 1.0,
+            "reference_scope": "target_specific",
+            "reference_target": "AChE",
+            "status": "IN_DOMAIN"
+          },
+          "confidence": 0.995,
+          "curated_smiles": "Nc1c2c(nc3ccccc13)CCCC2",
+          "prediction": "Active",
+          "smiles": "C1CCC2=NC3=CC=CC=C3C(=C2C1)N",
+          "target_protein": "AChE"
+        }
+      },
+      "Rasagiline": {
+        "MAO-B": {
+          "applicability_domain": {
+            "max_similarity": 1.0,
+            "reference_scope": "target_specific",
+            "reference_target": "MAO-B",
+            "status": "IN_DOMAIN"
+          },
+          "confidence": 0.82375,
+          "curated_smiles": "C#CCN[C@@H]1CCc2ccccc21",
+          "prediction": "Active",
+          "smiles": "C#CCN[C@@H]1CCC2=CC=CC=C12",
+          "target_protein": "MAO-B"
+        },
+        "COX-2": {
+          "applicability_domain": {
+            "max_similarity": 0.18085106382978725,
+            "reference_scope": "target_specific",
+            "reference_target": "COX-2",
+            "status": "OUT_OF_DOMAIN"
+          },
+          "confidence": 0.74875,
+          "curated_smiles": "C#CCN[C@@H]1CCc2ccccc21",
+          "prediction": "Active",
+          "smiles": "C#CCN[C@@H]1CCC2=CC=CC=C12",
+          "target_protein": "COX-2"
+        },
+        "VISFATIN": {
+          "applicability_domain": {
+            "max_similarity": 0.22077922077922077,
+            "reference_scope": "target_specific",
+            "reference_target": "VISFATIN",
+            "status": "OUT_OF_DOMAIN"
+          },
+          "confidence": 0.77375,
+          "curated_smiles": "C#CCN[C@@H]1CCc2ccccc21",
+          "prediction": "Active",
+          "smiles": "C#CCN[C@@H]1CCC2=CC=CC=C12",
+          "target_protein": "VISFATIN"
+        },
+        "BACE1": {
+          "applicability_domain": {
+            "max_similarity": 0.28703703703703703,
+            "reference_scope": "target_specific",
+            "reference_target": "BACE1",
+            "status": "OUT_OF_DOMAIN"
+          },
+          "confidence": 0.72375,
+          "curated_smiles": "C#CCN[C@@H]1CCc2ccccc21",
+          "prediction": "Active",
+          "smiles": "C#CCN[C@@H]1CCC2=CC=CC=C12",
+          "target_protein": "BACE1"
+        },
+        "AChE": {
+          "applicability_domain": {
+            "max_similarity": 0.42028985507246375,
+            "reference_scope": "target_specific",
+            "reference_target": "AChE",
+            "status": "BORDERLINE"
+          },
+          "confidence": 0.73875,
+          "curated_smiles": "C#CCN[C@@H]1CCc2ccccc21",
+          "prediction": "Active",
+          "smiles": "C#CCN[C@@H]1CCC2=CC=CC=C12",
+          "target_protein": "AChE"
+        }
+      }
+    }
+  },
+  "bindingdb_panel_coverage": {
+    "AChE": {
+      "n": 115,
+      "n_without_exact_fingerprint_match_to_either": 113,
+      "artifacts": {
+        "legacy": {
+          "status_counts": {
+            "IN_DOMAIN": 27,
+            "BORDERLINE": 49,
+            "OUT_OF_DOMAIN": 39
+          },
+          "exact_fingerprint_matches": 2,
+          "no_exact_match_status_counts": {
+            "IN_DOMAIN": 25,
+            "BORDERLINE": 49,
+            "OUT_OF_DOMAIN": 39
+          }
+        },
+        "refit": {
+          "status_counts": {
+            "IN_DOMAIN": 27,
+            "BORDERLINE": 49,
+            "OUT_OF_DOMAIN": 39
+          },
+          "exact_fingerprint_matches": 2,
+          "no_exact_match_status_counts": {
+            "IN_DOMAIN": 25,
+            "BORDERLINE": 49,
+            "OUT_OF_DOMAIN": 39
+          }
+        }
+      }
+    },
+    "BACE1": {
+      "n": 108,
+      "n_without_exact_fingerprint_match_to_either": 103,
+      "artifacts": {
+        "legacy": {
+          "status_counts": {
+            "IN_DOMAIN": 69,
+            "BORDERLINE": 27,
+            "OUT_OF_DOMAIN": 12
+          },
+          "exact_fingerprint_matches": 5,
+          "no_exact_match_status_counts": {
+            "IN_DOMAIN": 64,
+            "BORDERLINE": 27,
+            "OUT_OF_DOMAIN": 12
+          }
+        },
+        "refit": {
+          "status_counts": {
+            "IN_DOMAIN": 69,
+            "BORDERLINE": 26,
+            "OUT_OF_DOMAIN": 13
+          },
+          "exact_fingerprint_matches": 5,
+          "no_exact_match_status_counts": {
+            "IN_DOMAIN": 64,
+            "BORDERLINE": 26,
+            "OUT_OF_DOMAIN": 13
+          }
+        }
+      }
+    },
+    "COX-2": {
+      "n": 35,
+      "n_without_exact_fingerprint_match_to_either": 35,
+      "artifacts": {
+        "legacy": {
+          "status_counts": {
+            "BORDERLINE": 17,
+            "OUT_OF_DOMAIN": 4,
+            "IN_DOMAIN": 14
+          },
+          "exact_fingerprint_matches": 0,
+          "no_exact_match_status_counts": {
+            "BORDERLINE": 17,
+            "OUT_OF_DOMAIN": 4,
+            "IN_DOMAIN": 14
+          }
+        },
+        "refit": {
+          "status_counts": {
+            "BORDERLINE": 17,
+            "OUT_OF_DOMAIN": 4,
+            "IN_DOMAIN": 14
+          },
+          "exact_fingerprint_matches": 0,
+          "no_exact_match_status_counts": {
+            "BORDERLINE": 17,
+            "OUT_OF_DOMAIN": 4,
+            "IN_DOMAIN": 14
+          }
+        }
+      }
+    },
+    "MAO-B": {
+      "n": 45,
+      "n_without_exact_fingerprint_match_to_either": 44,
+      "artifacts": {
+        "legacy": {
+          "status_counts": {
+            "IN_DOMAIN": 26,
+            "BORDERLINE": 9,
+            "OUT_OF_DOMAIN": 10
+          },
+          "exact_fingerprint_matches": 1,
+          "no_exact_match_status_counts": {
+            "IN_DOMAIN": 25,
+            "BORDERLINE": 9,
+            "OUT_OF_DOMAIN": 10
+          }
+        },
+        "refit": {
+          "status_counts": {
+            "IN_DOMAIN": 26,
+            "BORDERLINE": 9,
+            "OUT_OF_DOMAIN": 10
+          },
+          "exact_fingerprint_matches": 1,
+          "no_exact_match_status_counts": {
+            "IN_DOMAIN": 25,
+            "BORDERLINE": 9,
+            "OUT_OF_DOMAIN": 10
+          }
+        }
+      }
+    },
+    "VISFATIN": {
+      "n": 6,
+      "n_without_exact_fingerprint_match_to_either": 6,
+      "artifacts": {
+        "legacy": {
+          "status_counts": {
+            "IN_DOMAIN": 6
+          },
+          "exact_fingerprint_matches": 0,
+          "no_exact_match_status_counts": {
+            "IN_DOMAIN": 6
+          }
+        },
+        "refit": {
+          "status_counts": {
+            "IN_DOMAIN": 6
+          },
+          "exact_fingerprint_matches": 0,
+          "no_exact_match_status_counts": {
+            "IN_DOMAIN": 6
+          }
+        }
+      }
+    }
+  }
+}

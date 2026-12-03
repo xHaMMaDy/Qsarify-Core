@@ -776,25 +776,44 @@ def test_benchmark_feature_contract_places_target_block_after_fingerprints():
     assert list(X.columns[-1:]) == ["MolWt"]
 
 
-def test_builtin_model_metadata_matches_prediction_contract():
-    _require_bundled_model_fixture()
-    model_path = BUILTIN_MODEL_PATH
-    metadata_path = BUILTIN_MODEL_METADATA_PATH
-
-    assert model_path.is_file()
-    assert metadata_path.is_file()
+@pytest.mark.parametrize(
+    "model_path",
+    [
+        pytest.param(BUILTIN_MODEL_PATH, id="bundled"),
+        pytest.param(
+            BUILTIN_MODEL_PATH.parent.parent / "experiments" / "b8-refit" / BUILTIN_MODEL_PATH.name,
+            id="refit-candidate",
+        ),
+    ],
+)
+def test_builtin_model_metadata_matches_prediction_contract(model_path):
+    metadata_path = model_path.with_suffix(".metadata.json")
+    if not model_path.is_file() or not metadata_path.is_file():
+        pytest.skip(f"Model binary and sidecar are required for {model_path.parent.name}")
     metadata = json.loads(metadata_path.read_text(encoding="utf-8"))
+    expected_counts = {
+        "8a06f0d7b0eb66417eeffb1def27da0404698f7d8a64f92f1dc88baa85bc6529": (42374, 31193, 31193, 55, 11006),
+        "6fad2c3b1dceab7a0a78a273565ab25bb3989bd9bf3bb952065f30976a9de3df": (30359, 30359, 30359, 0, 8803),
+    }
+    input_sha256 = metadata["input"]["sha256"]
+    assert input_sha256 in expected_counts, f"Unknown training-input SHA-256: {input_sha256}"
+    with model_path.open("rb") as model_file:
+        assert hashlib.file_digest(model_file, "sha256").hexdigest() == metadata["model"]["sha256"]
+    payload = joblib.load(model_path)
+    assert input_sha256 == metadata["training_metadata"]["input_sha256"]
+    assert input_sha256 == payload["training_metadata"]["input_sha256"]
+
+    input_rows, feature_rows, reference_count, invalid_rows, duplicates = expected_counts[input_sha256]
     assert metadata["model"]["n_features_in"] == 2058
     assert metadata["feature_metadata"]["feature_order"] == ["fingerprints", "one_hot", "descriptors"]
     assert metadata["feature_metadata"]["target_name_order"] == sorted(qsarify_app.PROTEIN_MAP)
-    assert metadata["input"]["rows_read"] == 42374
-    assert metadata["feature_metadata"]["row_count"] == 31193
-    assert metadata["training_metadata"]["training_fingerprint_count"] == 31193
+    assert metadata["input"]["rows_read"] == input_rows
+    assert metadata["feature_metadata"]["row_count"] == feature_rows
+    assert metadata["training_metadata"]["training_fingerprint_count"] == reference_count
     assert set(metadata["training_metadata"]["training_fingerprint_by_target"]) == set(qsarify_app.PROTEIN_MAP)
-    payload = joblib.load(model_path)
     assert set(payload["training_fingerprints_by_target"]) == set(qsarify_app.PROTEIN_MAP)
-    assert metadata["feature_metadata"]["data_audit"]["invalid_activity_rows"] == 55
-    assert metadata["feature_metadata"]["data_audit"]["duplicate_rows_collapsed"] == 11006
+    assert metadata["feature_metadata"]["data_audit"]["invalid_activity_rows"] == invalid_rows
+    assert metadata["feature_metadata"]["data_audit"]["duplicate_rows_collapsed"] == duplicates
 
 
 
