@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useRef, useState } from "react"
+import { useEffect, useMemo, useState } from "react"
 import { createPortal } from "react-dom"
 import Link from "next/link"
 import { FlaskConical, Database, Brain, Crosshair, ChevronRight, ChevronDown, Download, Loader2, X, Search, Table2, ArrowRight } from "lucide-react"
@@ -10,19 +10,16 @@ import { useKeyboardShortcuts } from "@/hooks/useKeyboardShortcuts"
 import { computeErrorMessage, readComputeError } from "@/lib/compute-errors"
 import { useAuth } from "@/lib/contexts/AuthContext"
 import { cn } from "@/lib/utils"
+import { collectionCell, collectionColumns, collectionCsv } from "./collectionCsv"
+import { matchesChemblId, prepareCollection, type CollectionSummary } from "./collectionResult"
 
 const EASE_OUT_QUART: [number, number, number, number] = [0.25, 1, 0.5, 1]
 
-interface CompoundData {
-  molecule_chembl_id: string
-  standard_value: number
-  pIC50: number
-  bioactivity_class: string
-  Drug_like: boolean
-  Lead_like: boolean
-  MW: number
-  LogP: number
-  [key: string]: any
+interface Collection extends ReturnType<typeof prepareCollection> {
+  summary: CollectionSummary
+  target: string
+  threshold: number
+  collectedAt: string
 }
 
 const exampleUniProtIDs = [
@@ -114,13 +111,13 @@ export default function DataCollectionPage() {
   const [logMessages, setLogMessages] = useState<Array<{ message: string; type: string }>>([
     { message: "Waiting to start analysis...", type: "info" },
   ])
-  const [currentData, setCurrentData] = useState<CompoundData[]>([])
-  const [filteredData, setFilteredData] = useState<CompoundData[]>([])
+  const [collection, setCollection] = useState<Collection | null>(null)
+  const currentData = collection?.records ?? []
+  const columns = useMemo(() => collectionColumns(collection?.records ?? []), [collection])
   const [showDataTable, setShowDataTable] = useState(false)
   const [tableSearch, setTableSearch] = useState("")
-  const [sortColumn, setSortColumn] = useState("pIC50")
+  const [sortColumn, setSortColumn] = useState("standard_value")
   const [sortDirection, setSortDirection] = useState<"asc" | "desc">("desc")
-  const [showResetFilter, setShowResetFilter] = useState(false)
 
   useKeyboardShortcuts([
     {
@@ -170,6 +167,8 @@ export default function DataCollectionPage() {
             CategoryScale,
             LinearScale,
             BarElement,
+            BarController,
+            DoughnutController,
             Title,
             Tooltip,
             Legend,
@@ -191,6 +190,8 @@ export default function DataCollectionPage() {
           CategoryScale,
           LinearScale,
           BarElement,
+          BarController,
+          DoughnutController,
           Title,
           Tooltip,
           Legend,
@@ -308,8 +309,8 @@ export default function DataCollectionPage() {
     setIsAnalysisRunning(true)
     setAnalysisStarted(true)
     setLogMessages([])
-    setCurrentData([])
-    setFilteredData([])
+    setCollection(null)
+    setTableSearch("")
     setDatasetSaveState("idle")
 
     try {
@@ -321,7 +322,7 @@ export default function DataCollectionPage() {
         threshold: activityThreshold.toString(),
       })
 
-      const response = await fetch(`/api/chembl-data-stream?${params}`, {
+      const response = await fetch(`/DataCollection/results?${params}`, {
         headers: { Accept: "text/event-stream" },
         cache: "no-store",
       })
@@ -350,9 +351,12 @@ export default function DataCollectionPage() {
             }
             if (typeof payload.message === "string") logMessage(payload.message, payload.type)
             if (payload.type !== "result" || !Array.isArray(payload.data)) continue
-            const processedData = getUniqueCompounds(payload.data)
-            setCurrentData(processedData)
-            setFilteredData(processedData)
+            const result = prepareCollection(payload.data, payload.summary, activityType)
+            setCollection({ ...result, summary: payload.summary, target: uniprotId.trim().toUpperCase(),
+              threshold: activityThreshold, collectedAt: new Date().toISOString() })
+            setSortColumn(result.transformed)
+            setSortDirection("desc")
+            if (!result.records.length) logMessage("No compound groups met the activity and structure criteria.", "info")
             return
           }
         }
@@ -368,46 +372,23 @@ export default function DataCollectionPage() {
     }
   }
 
-  // Get unique compounds function
-  const getUniqueCompounds = (data: any[]): CompoundData[] => {
-    const compoundMap = new Map()
-    data.forEach((record) => {
-      const id = record.molecule_chembl_id
-      const value = Number.parseFloat(record.standard_value)
-      if (id && !isNaN(value)) {
-        if (!compoundMap.has(id) || value < Number.parseFloat(compoundMap.get(id).standard_value)) {
-          compoundMap.set(id, record)
-        }
-      }
-    })
-    return Array.from(compoundMap.values())
-  }
-
   // Download CSV function
   const downloadCSV = () => {
-    if (!currentData || currentData.length === 0) {
+    if (!collection || currentData.length === 0) {
       logMessage("No data to download.", "error")
       return
     }
 
-    const headers = Object.keys(currentData[0])
-    const csvString = [
-      headers.join(","),
-      ...currentData.map((row) =>
-        headers.map((header) => JSON.stringify(row[header], (_, value) => (value === null ? "" : value))).join(","),
-      ),
-    ].join("\n")
-
-    const blob = new Blob([csvString], { type: "text/csv" })
+    const blob = new Blob([collectionCsv(currentData)], { type: "text/csv;charset=utf-8" })
     const a = document.createElement("a")
     a.href = URL.createObjectURL(blob)
-    a.download = `chembl_unique_compounds_${uniprotId}.csv`
+    a.download = `chembl_unique_compounds_${collection.target}.csv`
     a.click()
     URL.revokeObjectURL(a.href)
   }
 
   const saveDatasetToWorkspace = async () => {
-    if (!user || !workspaceId || !workspaceTargetId || currentData.length === 0) return
+    if (!user || !workspaceId || !workspaceTargetId || !collection || currentData.length === 0) return
     if (!window.confirm("Save this collected ChEMBL dataset to the QSAR Study Workspace for later training?")) return
     setDatasetSaveState("saving")
     try {
@@ -417,7 +398,10 @@ export default function DataCollectionPage() {
         body: JSON.stringify({
           workspace_target_id: workspaceTargetId,
           records: currentData,
-          collection_config: { uniprot_id: uniprotId, activity_type: activityType, threshold_nm: activityThreshold, collected_at: new Date().toISOString() },
+          collection_config: {
+            ...collection.summary, uniprot_id: collection.target, activity_type: collection.activityType,
+            threshold_nm: collection.threshold, collected_at: collection.collectedAt,
+          },
         }),
       })
       const payload = await response.json()
@@ -432,11 +416,12 @@ export default function DataCollectionPage() {
 
   // Chart data preparation
   const getActivityChartData = () => {
-    const pIC50s = filteredData.map((d) => d.pIC50).filter((p) => p !== null && isFinite(p))
-    if (pIC50s.length === 0) return { labels: [], datasets: [] }
+    const points = currentData.map(row => collection && row[collection.transformed])
+      .filter((point): point is number => typeof point === "number" && Number.isFinite(point))
+    if (points.length === 0) return { labels: [], datasets: [] }
 
-    const min = Math.floor(Math.min(...pIC50s))
-    const max = Math.ceil(Math.max(...pIC50s))
+    const min = Math.floor(points.reduce((a, b) => Math.min(a, b)))
+    const max = Math.ceil(points.reduce((a, b) => Math.max(a, b)))
     const numBins = Math.min(20, Math.max(1, max - min))
     const binWidth = (max - min) / numBins || 1
     const bins = Array(numBins).fill(0)
@@ -444,7 +429,7 @@ export default function DataCollectionPage() {
       .fill(0)
       .map((_, i) => (min + i * binWidth).toFixed(1))
 
-    pIC50s.forEach((val) => {
+    points.forEach((val) => {
       const binIndex = Math.min(numBins - 1, Math.floor((val - min) / binWidth))
       if (binIndex >= 0) bins[binIndex]++
     })
@@ -462,8 +447,8 @@ export default function DataCollectionPage() {
   }
 
   const getDrugLikenessChartData = () => {
-    const drugLikeCount = filteredData.filter((d) => d.Drug_like === true).length
-    const nonDrugLikeCount = filteredData.length - drugLikeCount
+    const drugLikeCount = currentData.filter((d) => d.Drug_like === true).length
+    const nonDrugLikeCount = currentData.length - drugLikeCount
 
     return {
       labels: ["Drug-like", "Non-drug-like"],
@@ -478,7 +463,7 @@ export default function DataCollectionPage() {
   }
 
   const getScatterChartData = () => {
-    const scatterData = filteredData.map((d) => ({
+    const scatterData = currentData.map((d) => ({
       x: d.MW,
       y: d.LogP,
       id: d.molecule_chembl_id,
@@ -497,10 +482,10 @@ export default function DataCollectionPage() {
 
   // Summary calculations
   const getSummaryStats = () => {
-    const total = filteredData.length
-    const active = filteredData.filter((d) => d.bioactivity_class === "Active").length
-    const drugLike = filteredData.filter((d) => d.Drug_like === true).length
-    const leadLike = filteredData.filter((d) => d.Lead_like === true).length
+    const total = currentData.length
+    const active = currentData.filter((d) => d.bioactivity_class === "Active").length
+    const drugLike = currentData.filter((d) => d.Drug_like === true).length
+    const leadLike = currentData.filter((d) => d.Lead_like === true).length
 
     return {
       total,
@@ -516,6 +501,31 @@ export default function DataCollectionPage() {
   // Removed all 3D background code - handled by global Background3D component
 
   const summaryStats = getSummaryStats()
+  const policyText = collection && (
+    <p className="text-sm text-stone-300">
+      Each row represents one target and curated canonical SMILES. The concentration is the median of
+      positive = and ~ measurements in nM. Point values up to {collection.threshold.toLocaleString()} nM
+      support Active. A lower bound at
+      or above the cutoff supports Inactive and an upper bound at or below it supports Active.
+      A group supported only by bounds has a class and an empty concentration. Groups with conflicting
+      classes or no decisive measurement are excluded. Assay fields describe the representative measurement.
+      CSV download and Study save include all retained rows.
+    </p>
+  )
+  const tableRows = useMemo(() => {
+    if (!showDataTable || !collection) return []
+    const query = tableSearch.toLowerCase()
+    return collection.records.filter(row => matchesChemblId(row, query))
+      .sort((a, b) => {
+        const left = a[sortColumn]
+        const right = b[sortColumn]
+        if (left == null) return right == null ? 0 : 1
+        if (right == null) return -1
+        const order = typeof left === "number" && typeof right === "number"
+          ? left - right : collectionCell(left).localeCompare(collectionCell(right))
+        return sortDirection === "asc" ? order : -order
+      })
+  }, [collection, showDataTable, sortColumn, sortDirection, tableSearch])
 
   const [advancedOpen, setAdvancedOpen] = useState(false)
 
@@ -773,7 +783,7 @@ export default function DataCollectionPage() {
 
           {/* Results Section */}
           <AnimatePresence>
-            {currentData.length > 0 && (
+            {collection && (
               <motion.div
                 initial={{ opacity: 0, y: 24 }}
                 animate={{ opacity: 1, y: 0 }}
@@ -788,6 +798,19 @@ export default function DataCollectionPage() {
                   >
                     Results Summary
                   </h2>
+                  {policyText}
+                  <p className="mb-5 mt-2 text-sm text-stone-400">
+                    {collection.summary.input_rows} source measurements ·{" "}
+                    {collection.summary.invalid_activity_rows} measurements with missing or invalid activity values ·{" "}
+                    {collection.summary.exclusion_counts.unsupported_relation} measurements with unsupported qualifiers ·{" "}
+                    {collection.summary.exclusion_counts.invalid_units} measurements with unusable units ·{" "}
+                    {collection.summary.invalid_smiles_rows} measurements with missing or invalid structures
+                  </p>
+                  <p className="mb-5 text-sm text-stone-400">
+                    {currentData.length} retained groups ·{" "}
+                    {collection.summary.conflicting_duplicate_groups} conflicting groups ·{" "}
+                    {collection.summary.ambiguous_groups_dropped} groups with inconclusive bounds only
+                  </p>
                   <div className="grid grid-cols-2 md:grid-cols-4 gap-3 sm:gap-4">
                     {[
                       {
@@ -843,17 +866,6 @@ export default function DataCollectionPage() {
                     >
                       Visualizations
                     </h2>
-                    {showResetFilter && (
-                      <button
-                        onClick={() => {
-                          setFilteredData(currentData)
-                          setShowResetFilter(false)
-                        }}
-                        className="text-xs text-rose-400 hover:text-rose-300 transition-colors flex items-center gap-1"
-                      >
-                        <X className="w-3 h-3" /> Reset Filter
-                      </button>
-                    )}
                   </div>
 
                   {!chartLibraryLoaded ? (
@@ -867,7 +879,7 @@ export default function DataCollectionPage() {
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-6 sm:gap-8">
                       <div className="h-72">
                         <h3 className="text-sm font-medium text-stone-400 mb-3 text-center">
-                          Activity Distribution (<SciTerm term="pIC50">pIC50</SciTerm>)
+                          Point activity distribution ({collection.transformed})
                         </h3>
                         {Chart && (
                           <Chart
@@ -881,7 +893,7 @@ export default function DataCollectionPage() {
                                 tooltip: { enabled: true },
                               },
                               scales: {
-                                x: { title: { display: true, text: "pIC50" } },
+                                x: { title: { display: true, text: collection.transformed } },
                                 y: { beginAtZero: true },
                               },
                             }}
@@ -946,9 +958,9 @@ export default function DataCollectionPage() {
                     </button>
                   </div>
 
-                  {filteredData.length > 0 && (
+                  {currentData.length > 0 && (
                     <div className="mt-5 p-4 rounded-xl border border-stone-800/40 bg-stone-900/30 text-center">
-                      <p className="text-sm text-stone-500 mb-2">Data collected successfully — ready for model training</p>
+                      <p className="text-sm text-stone-500 mb-2">Download the compound CSV to use it in ModelBench.</p>
                       <Link
                         href="/ModelBench"
                         className="inline-flex items-center gap-1.5 text-sm font-medium text-rose-400 hover:text-rose-300 transition-colors"
@@ -1012,9 +1024,7 @@ export default function DataCollectionPage() {
                     </kbd>
                   </div>
                   <span className="text-xs text-stone-600 whitespace-nowrap">
-                    {filteredData.filter((row) =>
-                      tableSearch === "" || row.molecule_chembl_id?.toLowerCase().includes(tableSearch.toLowerCase())
-                    ).length} rows
+                    {tableRows.length} of {currentData.length} groups
                   </span>
                 </div>
                 <div className="ml-4 flex items-center gap-2">
@@ -1035,16 +1045,17 @@ export default function DataCollectionPage() {
                   </button>
                 </div>
               </div>
+              <div className="px-5 py-3">{policyText}</div>
               <div className="flex-grow overflow-auto">
                 <table className="min-w-full divide-y divide-stone-800/50">
                   <thead className="bg-stone-900/80 sticky top-0 backdrop-blur-sm">
                     <tr>
-                      {filteredData.length > 0 &&
-                        Object.keys(filteredData[0]).map((header) => (
+                      {columns.map((header) => (
                           <th
                             key={header}
                             className={cn(
                               "px-4 py-3 text-left text-[11px] font-semibold text-stone-400 uppercase tracking-wider whitespace-nowrap cursor-pointer hover:text-white transition-colors",
+                              header === collection?.transformed && "normal-case",
                               header.toLowerCase() === "smiles" && "max-w-[200px]"
                             )}
                             onClick={() => {
@@ -1065,34 +1076,27 @@ export default function DataCollectionPage() {
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-stone-800/30">
-                    {filteredData
-                      .filter(
-                        (row) =>
-                          tableSearch === "" || row.molecule_chembl_id?.toLowerCase().includes(tableSearch.toLowerCase()),
-                      )
-                      .sort((a, b) => {
-                        const aVal = a[sortColumn]
-                        const bVal = b[sortColumn]
-                        if (sortDirection === "asc") {
-                          return aVal > bVal ? 1 : -1
-                        } else {
-                          return aVal < bVal ? 1 : -1
-                        }
-                      })
-                      .map((row, index) => (
-                        <tr key={index} className="hover:bg-stone-800/20 transition-colors">
-                          {Object.entries(row).map(([key, value], cellIndex) => (
+                    {tableRows.map(row => (
+                        <tr key={JSON.stringify([row.uniprot_id, row.curated_smiles])} className="hover:bg-stone-800/20 transition-colors">
+                          {columns.map((key) => (
                             <td
-                              key={cellIndex}
+                              key={key}
                               className={cn(
                                 "px-4 py-3 text-sm text-stone-300 font-mono tabular-nums",
                                 key.toLowerCase() === "smiles"
                                   ? "max-w-[200px] truncate"
                                   : "whitespace-nowrap"
                               )}
-                              title={key.toLowerCase() === "smiles" ? String(value) : undefined}
+                              title={key.toLowerCase() === "smiles" ? collectionCell(row[key]) : undefined}
                             >
-                              {typeof value === "number" ? value.toFixed(3) : String(value)}
+                              {key === "activity_measurements" ? (
+                                <details>
+                                  <summary className="cursor-pointer">{row.activity_measurements.length} measurements</summary>
+                                  {row.activity_measurements.map((item, i) => (
+                                    <div key={i}>{item.molecule_chembl_id} {item.standard_relation} {item.standard_value} {item.standard_units}</div>
+                                  ))}
+                                </details>
+                              ) : collectionCell(row[key])}
                             </td>
                           ))}
                         </tr>
