@@ -145,8 +145,12 @@ def test_both_training_persists_parent_and_child_scope_results(monkeypatch, tmp_
     assert {row["training_run_id"] for row in store.artifacts} == {child["id"] for child in store.children}
 
 
-def test_training_reevaluates_legacy_workspace_labels_from_raw_qualifiers(monkeypatch):
+@pytest.mark.parametrize("task_type", ["classification", "regression"])
+def test_training_reevaluates_legacy_workspace_labels_from_raw_qualifiers(monkeypatch, task_type):
+    from services.workspace_training import _features
+
     store = FakeTrainingStore()
+    store.run["task_type"] = task_type
     target_id = "00000000-0000-0000-0000-000000000030"
     dataset = {
         "id": store.run["dataset_ids"][0],
@@ -156,8 +160,11 @@ def test_training_reevaluates_legacy_workspace_labels_from_raw_qualifiers(monkey
         "records": [
             {"smiles": "CCO", "standard_value": 500, "standard_relation": ">", "bioactivity_class": "Active"},
             {"smiles": "CCN", "standard_value": None, "standard_relation": "=", "bioactivity_class": "Inactive"},
-            {"smiles": "CCC", "standard_value": "invalid", "bioactivity_class": "Active"},
+            {"smiles": "CCC", "standard_value": "inf", "bioactivity_class": "Inactive"},
             {"smiles": "COC", "activity_id": 9, "bioactivity_class": "Active"},
+            {"smiles": "CCCl", "standard_value": 0, "bioactivity_class": "Inactive"},
+            {"smiles": "CCBr", "standard_value": 550, "standard_relation": ">=", "bioactivity_class": "Active"},
+            {"smiles": "CCF", "standard_value": 750, "standard_relation": "=", "bioactivity_class": "Active"},
         ],
         "curated_records": [
             {"smiles": "CCO", "bioactivity_class": "Active"},
@@ -165,18 +172,28 @@ def test_training_reevaluates_legacy_workspace_labels_from_raw_qualifiers(monkey
         ],
     }
     monkeypatch.setattr(store, "get_training_datasets_for_run", lambda *_args: [dataset])
-    rows, _ = _load_training_inputs(store, store.run)
+    rows, audit = _load_training_inputs(store, store.run)
     assert {row["smiles"]: (row["bioactivity_class"], row.get("pIC50")) for row in rows} == {
-        "CCO": ("Inactive", None), "COC": ("Active", None),
+        "CCO": ("Inactive", None), "COC": ("Active", None), "CCBr": ("Inactive", None),
+        "CCF": ("Inactive", pytest.approx(6.1249387366)),
     }
+    assert audit["activity_threshold_nm"] == 500
+    assert audit["invalid_activity_rows"] == 3
+    _, labels, _, _, _ = _features(rows, pooled=False, task_type=task_type)
+    if task_type == "regression":
+        assert labels == pytest.approx([6.1249387366])
+    else:
+        assert sorted(labels) == [0, 0, 0, 1]
 
 
+@pytest.mark.parametrize("task_type", ["classification", "regression"])
 @pytest.mark.parametrize("ic50_record", [
     {"smiles": "CCO", "standard_value": 100, "standard_relation": "="},
     {"smiles": "CCN", "bioactivity_class": "Inactive"},
 ])
-def test_training_rejects_ki_and_ic50_before_features(monkeypatch, ic50_record):
+def test_training_rejects_ki_and_ic50_before_features(monkeypatch, ic50_record, task_type):
     store = FakeTrainingStore()
+    store.run["task_type"] = task_type
     first_id = store.run["dataset_ids"][0]
     store.run["dataset_ids"].append("second-dataset")
     datasets = [
@@ -284,3 +301,377 @@ def test_study_curation_preparation_and_training_group_by_owning_target(monkeypa
     ]
     assert audit["conflicting_duplicate_groups"] == 1
     assert audit["conflicting_duplicate_rows"] == 2
+
+
+@pytest.mark.parametrize("reverse", [False, True])
+def test_study_regression_conflict_is_excluded_before_preparation_and_training(monkeypatch, reverse):
+    import app as qsarify_app
+    from services.workspace_preparation import prepare_workspace_dataset
+    from services.workspace_training import _features
+
+    monkeypatch.setattr(qsarify_app, "SUPABASE_URL", "")
+    store = FakeTrainingStore()
+    store.run["task_type"] = "regression"
+    target_id = "00000000-0000-0000-0000-000000000030"
+    records = [
+        {"smiles": "CCO", "standard_value": 100, "standard_relation": "="},
+        {"smiles": "OCC", "bioactivity_class": "Inactive"},
+        {"smiles": "OCC", "pIC50": 5.5},
+        {"smiles": "CCN", "pIC50": 6.0},
+    ]
+    if reverse:
+        records.reverse()
+    with qsarify_app.app.test_client() as client:
+        response = client.post("/api/target-intelligence/dataset-curate", json={
+            "workspace_target_id": target_id, "records": records,
+        })
+        assert response.status_code == 200
+        curation = response.get_json()
+        prepared = client.post("/api/target-intelligence/dataset-prepare", json={
+            "records": curation["records"], "task_type": "regression",
+        })
+        assert prepared.status_code == 200
+        assert prepared.get_json()["summary"]["label_counts"] == {"6.0": 1}
+
+    directly_prepared = prepare_workspace_dataset(records, task_type="regression")
+    assert [row["pIC50"] for row in directly_prepared["prepared_records"]] == [6.0]
+    assert directly_prepared["summary"]["input_observations"] == 4
+    assert directly_prepared["summary"]["excluded_records"] == 3
+    assert directly_prepared["summary"]["duplicate_groups_collapsed"] == 0
+    dataset = {
+        "id": store.run["dataset_ids"][0], "workspace_target_id": target_id,
+        "status": "ready_for_training", "records": records, "curated_records": curation["records"],
+    }
+    monkeypatch.setattr(store, "get_training_datasets_for_run", lambda *_args: [dataset])
+    rows, audit = _load_training_inputs(store, store.run)
+    _, labels, _, _, _ = _features(rows, pooled=False, task_type="regression")
+    assert labels == [6.0]
+    for summary in (curation["summary"], directly_prepared["summary"]["activity_curation"], audit):
+        assert summary["conflicting_duplicate_groups"] == 1
+        assert summary["conflicting_duplicate_rows"] == 2
+
+
+def test_study_class_only_conflicts_are_excluded_before_features(monkeypatch):
+    from services.dataset_curation import curate_dataset
+    from services.workspace_preparation import prepare_workspace_dataset
+    from services.workspace_training import _features
+
+    store = FakeTrainingStore()
+    records = [
+        {"smiles": "CCO", "bioactivity_class": "Active"},
+        {"smiles": "OCC", "bioactivity_class": "Inactive"},
+        {"smiles": "CCN", "bioactivity_class": "Active"},
+    ]
+    curated, curation = curate_dataset(records)
+    dataset = {
+        "id": store.run["dataset_ids"][0], "workspace_target_id": "00000000-0000-0000-0000-000000000030",
+        "status": "ready_for_training", "records": records, "curated_records": curated,
+    }
+    monkeypatch.setattr(store, "get_training_datasets_for_run", lambda *_args: [dataset])
+    training, audit = _load_training_inputs(store, store.run)
+    assert [row["smiles"] for row in curated] == [row["smiles"] for row in training] == ["CCN"]
+    assert prepare_workspace_dataset(records, task_type="classification")["summary"]["label_counts"] == {"1": 1}
+    assert _features(training, pooled=False, task_type="classification")[1] == [1]
+    assert curation["conflicting_duplicate_rows"] == audit["conflicting_duplicate_rows"] == 2
+
+
+@pytest.mark.parametrize("task_type", ["classification", "regression"])
+def test_study_training_rechecks_raw_observations_from_two_saved_datasets(monkeypatch, tmp_path, task_type):
+    import app as qsarify_app
+
+    monkeypatch.setattr(qsarify_app, "SUPABASE_URL", "")
+    monkeypatch.setenv("QSARIFY_MODEL_ARTIFACT_ROOT", str(tmp_path))
+    store = FakeTrainingStore()
+    dataset_ids = [*store.run["dataset_ids"], "00000000-0000-0000-0000-000000000021"]
+    target_id = "00000000-0000-0000-0000-000000000030"
+    datasets = {}
+    with qsarify_app.app.test_client() as client:
+        for dataset_id, records in zip(dataset_ids, [
+            [
+                {"smiles": "CCO", "bioactivity_class": "Active"},
+                {"smiles": "OCC", "bioactivity_class": "Inactive"},
+                {"smiles": "CCN", "pIC50": 6.0},
+            ],
+            [
+                {"smiles": "CCO", "standard_value": 100, "standard_units": "nM", "standard_relation": "="},
+                {"smiles": "c1ccccc1", "pIC50": 6.5},
+            ],
+        ]):
+            response = client.post("/api/target-intelligence/dataset-curate", json={
+                "workspace_target_id": target_id, "records": records,
+            })
+            assert response.status_code == 200
+            curated_records = response.get_json()["records"]
+            prepared = client.post("/api/target-intelligence/dataset-prepare", json={
+                "records": curated_records, "task_type": "regression",
+            })
+            assert prepared.status_code == 200
+            datasets[dataset_id] = {
+                "id": dataset_id, "workspace_target_id": target_id, "records": records,
+                "curated_records": curated_records, "status": prepared.get_json()["status"],
+            }
+    assert [row["smiles"] for row in datasets[dataset_ids[0]]["curated_records"]] == ["CCN"]
+    assert any(row["smiles"] == "CCO" for row in datasets[dataset_ids[1]]["curated_records"])
+    store.run.update(task_type=task_type, dataset_ids=dataset_ids)
+    monkeypatch.setattr(store, "get_training_datasets_for_run", lambda ids, *_args: [datasets[item] for item in ids])
+
+    training, audit = _load_training_inputs(store, store.run)
+    assert sorted((row["smiles"], row["pIC50"]) for row in training) == [("CCN", 6.0), ("c1ccccc1", 6.5)]
+    if task_type == "regression":
+        result = process_training_run(store.run["id"], store=store)
+        assert result["status"] == "ready_for_review"
+        group, = result["result_summary"]["groups"]
+        assert (group["train_records"], group["test_records"]) == (1, 1)
+    else:
+        with pytest.raises(ValueError, match="No valid prepared records remain for training"):
+            process_training_run(store.run["id"], store=store)
+        assert store.run["status"] == "failed"
+    for summary in (audit, store.run["result_summary"]["activity_curation"]):
+        assert summary["conflicting_duplicate_groups"] == 1
+        assert summary["conflicting_duplicate_rows"] == 3
+
+
+@pytest.mark.parametrize("first_response", [
+    {},
+    {"pIC50": 6.75},
+    {"pIC50": 6.75, "label": 1},
+], ids=["one-response", "two-responses", "two-responses-with-legacy-class"])
+def test_study_regression_preserves_each_agreeing_finite_response_in_either_order(monkeypatch, first_response):
+    import app as qsarify_app
+    from services.workspace_preparation import prepare_workspace_dataset
+    from services.workspace_training import _features
+
+    monkeypatch.setattr(qsarify_app, "SUPABASE_URL", "")
+    store = FakeTrainingStore()
+    store.run["task_type"] = "regression"
+    target_id = "00000000-0000-0000-0000-000000000030"
+    agreeing = [
+        {"activity_id": 17, "smiles": "CCO", "bioactivity_class": "Active", **first_response},
+        {"activity_id": 18, "smiles": "OCC", "bioactivity_class": "Active", "pIC50": 6.25},
+    ]
+    expected_sources = {18: 6.25}
+    if first_response:
+        expected_sources[17] = first_response["pIC50"]
+    expected = [*sorted(expected_sources.values()), 6.0]
+    inputs = [*agreeing, {"smiles": "CCN", "pIC50": 6.0}]
+    with qsarify_app.app.test_client() as client:
+        for records in (inputs, inputs[::-1]):
+            response = client.post("/api/target-intelligence/dataset-curate", json={
+                "workspace_target_id": target_id, "records": records,
+            })
+            assert response.status_code == 200
+            body = response.get_json()
+            curated_records = body["records"]
+            assert body["summary"]["legacy_label_aliases_normalized"] == int("label" in first_response)
+            group = next(row for row in curated_records if row["smiles"] == "CCO")
+            assert "label" not in group
+            assert {
+                source["activity_id"]: source["pIC50"]
+                for source in group["activity_class_evidence"] if "pIC50" in source
+            } == expected_sources
+            prepared = client.post("/api/target-intelligence/dataset-prepare", json={
+                "records": curated_records, "task_type": "regression",
+            })
+            assert prepared.status_code == 200
+            summary = prepared.get_json()["summary"]
+            assert summary["label_counts"] == {str(value): 1 for value in expected}
+            assert summary["excluded_records"] == 0
+            assert summary["input_observations"] == 3
+            assert summary["duplicate_groups_collapsed"] == 1
+            assert summary["duplicate_observations_collapsed"] == 1
+            direct = prepare_workspace_dataset(records, task_type="regression")
+            assert direct["summary"]["excluded_records"] == 0
+            assert [row["pIC50"] for row in direct["prepared_records"]] == expected
+            prior_curated = [
+                {**row, **({"label": 1} if row["smiles"] == "CCO" and "label" in first_response else {})}
+                for row in curated_records
+            ]
+            for raw_records, fallback in ((records, curated_records), ([], curated_records), ([], prior_curated)):
+                dataset = {
+                    "id": store.run["dataset_ids"][0], "workspace_target_id": target_id,
+                    "records": raw_records, "curated_records": fallback,
+                    "status": prepared.get_json()["status"],
+                }
+                monkeypatch.setattr(store, "get_training_datasets_for_run", lambda *_args: [dataset])
+                training, audit = _load_training_inputs(store, store.run)
+                assert all("label" not in row for row in training)
+                assert _features(training, pooled=False, task_type="regression")[1] == expected
+                assert audit["legacy_label_aliases_normalized"] == int(
+                    "label" in first_response and (bool(raw_records) or fallback is prior_curated)
+                )
+
+
+@pytest.mark.parametrize("stored_field", ["records", "curated_records"])
+def test_study_classification_rejects_conflicting_legacy_alias_in_either_order(monkeypatch, stored_field):
+    import app as qsarify_app
+    from services import workspace_training_jobs
+
+    monkeypatch.setattr(qsarify_app, "SUPABASE_URL", "")
+    monkeypatch.setattr(workspace_training_jobs, "train_workspace_dataset", lambda *_args, **_kwargs: pytest.fail(
+        "Contradictory labels reached training"
+    ))
+    contradictory = {"smiles": "CCO", "bioactivity_class": "Inactive", "label": 1}
+    if stored_field == "curated_records":
+        contradictory.update(activity_measurements=[], activity_class_evidence=[{"bioactivity_class": "Inactive"}])
+    inputs = [
+        contradictory,
+        {"smiles": "OCC", "bioactivity_class": "Active"},
+        {"smiles": "CCN", "bioactivity_class": "Inactive"},
+    ]
+    error = "conflicting bioactivity_class and legacy label values"
+    with qsarify_app.app.test_client() as client:
+        for records in (inputs, inputs[::-1]):
+            for endpoint in ("dataset-curate", "dataset-prepare"):
+                response = client.post(f"/api/target-intelligence/{endpoint}", json={
+                    "records": records, "task_type": "classification",
+                })
+                assert response.status_code == 400
+                assert error in response.get_json()["error"]
+            store = FakeTrainingStore()
+            dataset = {
+                "id": store.run["dataset_ids"][0], "workspace_target_id": "00000000-0000-0000-0000-000000000030",
+                "status": "ready_for_training", stored_field: records,
+            }
+            monkeypatch.setattr(store, "get_training_datasets_for_run", lambda *_args: [dataset])
+            with pytest.raises(ValueError, match=error):
+                process_training_run(store.run["id"], store=store)
+            assert store.run["status"] == "failed"
+            assert error in store.run["last_error"]
+            assert store.artifacts == []
+
+
+def test_study_regression_uses_curated_only_legacy_response(monkeypatch):
+    from services.workspace_training import _features
+
+    store = FakeTrainingStore()
+    store.run["task_type"] = "regression"
+    dataset = {
+        "id": store.run["dataset_ids"][0], "workspace_target_id": "00000000-0000-0000-0000-000000000030",
+        "status": "ready_for_training",
+        "curated_records": [{
+            "smiles": "CCO", "pIC50": 6.25, "bioactivity_class": "Active", "activity_measurements": [],
+            "activity_class_evidence": [{"bioactivity_class": "Active", "original_smiles": "OCC"}],
+        }],
+    }
+    monkeypatch.setattr(store, "get_training_datasets_for_run", lambda *_args: [dataset])
+    training, _ = _load_training_inputs(store, store.run)
+    assert _features(training, pooled=False, task_type="regression")[1] == [6.25]
+
+
+def test_study_regression_converts_legacy_numeric_response_in_either_order(monkeypatch):
+    from services.dataset_curation import curate_dataset
+    from services.workspace_training import _features
+
+    store = FakeTrainingStore()
+    store.run["task_type"] = "regression"
+    inputs = [
+        {"smiles": "CCO", "label": "6.25"},
+        {"smiles": "CCN", "pIC50": 6.0},
+    ]
+    for records in (inputs, inputs[::-1]):
+        curated, audit = curate_dataset(records)
+        assert audit["legacy_label_aliases_normalized"] == 1
+        for raw, fallback, aliases in ((records, [], 1), ([], curated, 0), ([], records, 1)):
+            dataset = {
+                "id": store.run["dataset_ids"][0], "workspace_target_id": "00000000-0000-0000-0000-000000000030",
+                "status": "ready_for_training", "records": raw, "curated_records": fallback,
+            }
+            monkeypatch.setattr(store, "get_training_datasets_for_run", lambda *_args: [dataset])
+            training, audit = _load_training_inputs(store, store.run)
+            assert _features(training, pooled=False, task_type="regression")[1] == [
+                6.25 if row["smiles"] == "CCO" else 6.0 for row in records
+            ]
+            if aliases:
+                assert audit["legacy_label_aliases_normalized"] == aliases
+            else:
+                assert not audit
+
+
+@pytest.mark.parametrize("binary", [0, 1])
+def test_study_binary_alias_needs_stored_evidence_in_either_order(monkeypatch, binary):
+    import app as qsarify_app
+    from services.dataset_curation import curate_dataset
+    from services.workspace_preparation import prepare_workspace_dataset
+    from services.workspace_training import _features
+
+    monkeypatch.setattr(qsarify_app, "SUPABASE_URL", "")
+    store = FakeTrainingStore()
+    dataset = {
+        "id": store.run["dataset_ids"][0], "workspace_target_id": "00000000-0000-0000-0000-000000000030",
+        "status": "ready_for_training",
+    }
+    monkeypatch.setattr(store, "get_training_datasets_for_run", lambda *_args: [dataset])
+    inputs = [{"smiles": "CCO", "label": binary}, {"smiles": "CCN", "pIC50": 6.0}]
+    error = "ambiguous binary legacy label. Use explicit bioactivity_class or pIC50."
+    with qsarify_app.app.test_client() as client:
+        for records in (inputs, inputs[::-1]):
+            for endpoint in ("dataset-curate", "dataset-prepare"):
+                response = client.post(f"/api/target-intelligence/{endpoint}", json={
+                    "records": records, "task_type": "regression",
+                })
+                assert response.status_code == 400
+                assert error in response.get_json()["error"]
+            for task_type in ("classification", "regression"):
+                store.run["task_type"] = task_type
+                with pytest.raises(ValueError, match="ambiguous binary legacy label"):
+                    prepare_workspace_dataset(records, task_type=task_type)
+                for raw, fallback in ((records, []), ([], records)):
+                    dataset.update(records=raw, curated_records=fallback)
+                    with pytest.raises(ValueError, match="ambiguous binary legacy label"):
+                        _load_training_inputs(store, store.run)
+
+            explicit = [{**row, "pIC50": binary} if "label" in row else row for row in records]
+            curated, audit = curate_dataset(explicit)
+            assert audit["legacy_label_aliases_normalized"] == 1
+            prepared = prepare_workspace_dataset(curated, task_type="regression")
+            expected = [float(row["pIC50"]) for row in explicit]
+            assert [row["pIC50"] for row in prepared["prepared_records"]] == expected
+            for raw, fallback in ((explicit, []), ([], curated)):
+                dataset.update(records=raw, curated_records=fallback)
+                training, _ = _load_training_inputs(store, store.run)
+                assert _features(training, pooled=False, task_type="regression")[1] == expected
+
+
+@pytest.mark.parametrize(("outer", "source", "field"), [
+    ({"label": 1}, {"bioactivity_class": "Inactive"}, "bioactivity_class"),
+    ({"label": 8.5, "pIC50": 6.25}, {"bioactivity_class": "Active"}, "pIC50"),
+    ({"label": 8.5}, {"bioactivity_class": "Active", "pIC50": 6.25}, "pIC50"),
+], ids=["nested-class", "outer-response", "nested-response"])
+def test_study_rejects_alias_conflicts_with_stored_evidence_before_features(monkeypatch, outer, source, field):
+    import app as qsarify_app
+    from services import workspace_preparation, workspace_training_jobs
+
+    monkeypatch.setattr(qsarify_app, "SUPABASE_URL", "")
+    monkeypatch.setattr(workspace_preparation.AllChem, "GetMorganFingerprintAsBitVect", lambda *_args, **_kwargs: pytest.fail(
+        "Contradictory labels reached preparation features"
+    ))
+    monkeypatch.setattr(workspace_training_jobs, "train_workspace_dataset", lambda *_args, **_kwargs: pytest.fail(
+        "Contradictory labels reached training"
+    ))
+    inputs = [
+        {"smiles": "CCO", "activity_measurements": [], "activity_class_evidence": [source], **outer},
+        {"smiles": "CCN", "bioactivity_class": "Inactive", "pIC50": 6.0},
+    ]
+    task_type = "classification" if field == "bioactivity_class" else "regression"
+    error = f"conflicting {field} and legacy label values"
+    with qsarify_app.app.test_client() as client:
+        for records in (inputs, inputs[::-1]):
+            for endpoint in ("dataset-curate", "dataset-prepare"):
+                response = client.post(f"/api/target-intelligence/{endpoint}", json={
+                    "records": records, "task_type": task_type,
+                })
+                assert response.status_code == 400
+                assert error in response.get_json()["error"]
+            for stored_field in ("records", "curated_records"):
+                store = FakeTrainingStore()
+                store.run["task_type"] = task_type
+                dataset = {
+                    "id": store.run["dataset_ids"][0], "workspace_target_id": "00000000-0000-0000-0000-000000000030",
+                    "status": "ready_for_training", stored_field: records,
+                }
+                monkeypatch.setattr(store, "get_training_datasets_for_run", lambda *_args: [dataset])
+                with pytest.raises(ValueError, match=error):
+                    process_training_run(store.run["id"], store=store)
+                assert store.run["status"] == "failed"
+                assert error in store.run["last_error"]
+                assert store.artifacts == []

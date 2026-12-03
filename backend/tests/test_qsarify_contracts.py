@@ -682,15 +682,33 @@ def test_workspace_flask_curation_and_preparation_use_saved_cutoff(monkeypatch):
             "records": [
                 {"smiles": "CCO", "standard_value": 500, "standard_relation": ">"},
                 {"smiles": "CCN", "standard_value": 750, "standard_relation": "="},
+                {"smiles": "CCF", "standard_value": 600, "standard_relation": ">="},
+                {"smiles": "CCCl", "standard_value": None, "bioactivity_class": "Inactive"},
+                {"smiles": "CCBr", "standard_value": "inf", "bioactivity_class": "Inactive"},
+                {"smiles": "COC", "standard_value": 0, "bioactivity_class": "Inactive"},
             ],
         })
         assert curated.status_code == 200
         body = curated.get_json()
         assert body["summary"]["activity_threshold_nm"] == 500
-        assert [row["bioactivity_class"] for row in body["records"]] == ["Inactive", "Inactive"]
+        assert [row["bioactivity_class"] for row in body["records"]] == ["Inactive"] * 3
+        assert body["summary"]["invalid_activity_rows"] == 3
         prepared = client.post("/api/target-intelligence/dataset-prepare", json={"records": body["records"]})
         assert prepared.status_code == 200
-        assert prepared.get_json()["summary"]["label_counts"] == {"0": 2}
+        assert prepared.get_json()["summary"]["label_counts"] == {"0": 3}
+
+
+def test_study_flask_curate_and_prepare_reject_incompatible_endpoints(monkeypatch):
+    monkeypatch.setattr(qsarify_app, "SUPABASE_URL", "")
+    fixture = {"records": [
+        {"smiles": "CCO", "standard_value": 25, "standard_type": "Ki"},
+        {"smiles": "OCC", "standard_value": 100, "standard_type": "IC50"},
+    ]}
+    with qsarify_app.app.test_client() as client:
+        for endpoint in ("dataset-curate", "dataset-prepare"):
+            response = client.post(f"/api/target-intelligence/{endpoint}", json=fixture)
+            assert response.status_code == 400
+            assert "incompatible activity endpoints" in response.get_data(as_text=True)
 
 
 def test_study_curation_preserves_pic50_control_for_regression(monkeypatch):
@@ -874,3 +892,131 @@ def test_modelbench_mixed_upload_reconciles_numeric_protein_id(tmp_path, monkeyp
     data = qsarify_app.processed_data_store[body["data_id"]]["processed_data"]
     assert json.loads(data["y"])["data"] == [1]
     assert "protein_id_T2" in json.loads(data["X"])["columns"]
+
+
+@pytest.fixture
+def modelbench_client(tmp_path, monkeypatch):
+    monkeypatch.setitem(qsarify_app.app.config, "UPLOAD_FOLDER", str(tmp_path))
+    qsarify_app.limiter.reset()
+    try:
+        with qsarify_app.app.test_client() as client:
+            yield client
+    finally:
+        qsarify_app.limiter.reset()
+
+
+@pytest.mark.parametrize("extension", ["csv", "xlsx"])
+@pytest.mark.parametrize("one_hot", [False, True])
+def test_modelbench_preserves_literal_na_and_null_target_ids(modelbench_client, extension, one_hot):
+    upload_file = io.BytesIO()
+    frame = pd.DataFrame({
+        "smiles": ["CCO", "OCC", "CCN"], "protein_id": ["NA", "NULL", "NA"],
+        "standard_value": [25, 20000, 25], "standard_relation": ["="] * 3,
+    })
+    if extension == "csv":
+        upload_file.write(frame.to_csv(index=False).encode())
+    else:
+        pytest.importorskip("openpyxl")
+        frame.to_excel(upload_file, index=False, engine="openpyxl")
+    upload_file.seek(0)
+    name = f"targets.{extension}"
+    response = modelbench_client.post("/api/training/upload", data={"files": (upload_file, name)})
+    assert response.status_code == 200
+    assert [row["protein_id"] for row in response.get_json()["previews"][name]["data"]] == ["NA", "NULL", "NA"]
+    response = modelbench_client.post("/api/training/process-data", json={
+        "use_fingerprints": {"enabled": True, "radius": 2, "nbits": 8},
+        "use_one_hot": one_hot, "one_hot_column": "protein_id",
+    })
+    assert response.status_code == 200
+    payload = response.get_json()
+    assert payload["summary"]["activity_curation"]["conflicting_duplicate_groups"] == 0
+    assert payload["summary"]["processed_shape"] == [3, 10 if one_hot else 8]
+    data = qsarify_app.processed_data_store[payload["data_id"]]["processed_data"]
+    assert json.loads(data["y"])["data"] == [1, 0, 1]
+    if one_hot:
+        assert json.loads(data["X"])["columns"][:2] == ["protein_id_NA", "protein_id_NULL"]
+
+
+@pytest.mark.parametrize("mixed", [False, True], ids=["measured", "mixed"])
+def test_modelbench_reuses_cutoff_and_filters_invalid_measurements(modelbench_client, mixed):
+    measured = (
+        b"smiles,protein_id,standard_value,standard_relation,standard_type,activity_threshold_nm,bioactivity_class\n"
+        b"CCO,T1,500,>,IC50,500,Active\n"
+        b"CCN,T1,550,>=,IC50,500,Active\n"
+        b"CCF,T1,750,=,IC50,500,Active\n"
+        b"CCCl,T1,NA,=,IC50,500,Inactive\n"
+        b"CCBr,T1,inf,=,IC50,500,Inactive\n"
+        b"COC,T1,0,=,IC50,500,Inactive\n"
+        b"CCC,T1,25,=,IC50,500,Active\n"
+    )
+    files = [(io.BytesIO(measured), "measured.csv")]
+    if mixed:
+        files.append((io.BytesIO(b"smiles,protein_id,bioactivity_class\nCCCC,T1,Active\n"), "explicit.csv"))
+    upload = modelbench_client.post("/api/training/upload", data={"files": files})
+    assert upload.status_code == 200
+    assert upload.get_json()["previews"]["measured.csv"]["data"][3]["standard_value"] is None
+    response = modelbench_client.post("/api/training/process-data", json={
+        "use_fingerprints": {"enabled": True, "radius": 2, "nbits": 8},
+    })
+    assert response.status_code == 200
+    payload = response.get_json()
+    audit = payload["summary"]["activity_curation"]
+    assert audit["activity_threshold_nm"] == 500
+    assert audit["invalid_activity_rows"] == 3
+    assert audit["exclusion_counts"]["missing_activity"] == 1
+    data = qsarify_app.processed_data_store[payload["data_id"]]["processed_data"]
+    assert sorted(json.loads(data["y"])["data"]) == [0, 0, 0, 1] + ([1] if mixed else [])
+
+
+@pytest.mark.parametrize("mixed", [False, True], ids=["measured", "mixed"])
+def test_modelbench_rejects_incompatible_endpoints_before_features(modelbench_client, mixed):
+    files = [(io.BytesIO(
+        b"smiles,protein_id,standard_value,standard_type\nCCO,T1,25,Ki\nOCC,T1,100,IC50\n"
+    ), "measured.csv")]
+    if mixed:
+        files.append((io.BytesIO(b"smiles,protein_id,bioactivity_class\nCCN,T1,Active\n"), "explicit.csv"))
+    assert modelbench_client.post("/api/training/upload", data={"files": files}).status_code == 200
+    response = modelbench_client.post("/api/training/process-data", json={
+        "use_fingerprints": {"enabled": True, "radius": 2, "nbits": 8},
+    })
+    assert response.status_code == 400
+    assert "incompatible activity endpoints" in response.get_json()["error"]
+
+
+def test_modelbench_class_only_upload_passes_explicit_labels_through(modelbench_client):
+    data = b"smiles,protein_id,bioactivity_class\nCCO,T1,Active\nOCC,T1,Inactive\nCCN,T1,Active\n"
+    assert modelbench_client.post("/api/training/upload", data={"files": (io.BytesIO(data), "explicit.csv")}).status_code == 200
+    response = modelbench_client.post("/api/training/process-data", json={
+        "use_fingerprints": {"enabled": True, "radius": 2, "nbits": 8},
+    })
+    assert response.status_code == 200
+    payload = response.get_json()
+    assert payload["summary"]["processed_shape"] == [3, 8]
+    assert "activity_curation" not in payload["summary"]
+    data = qsarify_app.processed_data_store[payload["data_id"]]["processed_data"]
+    assert json.loads(data["y"])["data"] == [1, 0, 1]
+
+
+@pytest.mark.parametrize("conflict", [False, True])
+def test_modelbench_normalizes_legacy_classes_on_upload_in_either_order(modelbench_client, conflict):
+    inputs = [f"CCO,{'Inactive' if conflict else ''},1", "CCN,,0", "CCC,Active,"]
+    for rows in (inputs, inputs[::-1]):
+        csv = "\n".join(["smiles,bioactivity_class,label", *rows, ""])
+        upload = modelbench_client.post("/api/training/upload", data={
+            "files": (io.BytesIO(csv.encode()), "legacy.csv"),
+        })
+        if conflict:
+            assert upload.status_code == 400
+            assert "conflicting bioactivity_class and legacy label values" in upload.get_json()["error"]
+            continue
+        assert upload.status_code == 200
+        preview = upload.get_json()["previews"]["legacy.csv"]
+        assert preview["columns"] == ["smiles", "bioactivity_class"]
+        assert preview["legacy_label_aliases_normalized"] == 2
+        response = modelbench_client.post("/api/training/process-data", json={
+            "use_fingerprints": {"enabled": True, "radius": 2, "nbits": 8},
+        })
+        assert response.status_code == 200
+        summary = response.get_json()["summary"]
+        assert summary["activity_curation"]["legacy_label_aliases_normalized"] == 2
+        assert summary["original_distribution"] == {"1": 2, "0": 1}

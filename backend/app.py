@@ -87,7 +87,10 @@ from services.query_intent import SUPPORTED, classify_query_intent
 from services.report_chat import ReportChatError, answer_report_question
 from services.target_intelligence_jobs import SupabaseWorkerStore, load_upload_sources
 from services.study_plan import generate_study_plan
-from services.activity_curation import ACTIVITY_FIELDS, TARGET_IDENTITY_FIELDS, activity_threshold, annotate_activity_rows, curate_activity_records
+from services.activity_curation import (
+    ACTIVITY_FIELDS, LEGACY_ALIAS_COUNT, TARGET_IDENTITY_FIELDS,
+    activity_threshold, annotate_activity_rows, curate_activity_records, normalize_activity_records,
+)
 from services.dataset_curation import curate_dataset
 from services.workspace_preparation import prepare_workspace_dataset
 from services.workspace_training import train_workspace_dataset
@@ -1502,18 +1505,34 @@ class NumpyJSONEncoder(json.JSONEncoder):
             return obj.tolist()
         return super(NumpyJSONEncoder, self).default(obj)
 
-TRAINING_TARGET_DTYPES = dict.fromkeys(TARGET_IDENTITY_FIELDS, str)
+def _protect_target_identifier(value):
+    # Pandas also applies its default NA tokens to string converters. Prefix
+    # nonblank identifiers until parsing is complete so NA and NULL survive.
+    return f":{value}" if pd.notna(value) and value != "" else None
+
+
+def _read_training_table(source, *, excel=False):
+    reader = pd.read_excel if excel else pd.read_csv
+    frame = reader(source, converters=dict.fromkeys(TARGET_IDENTITY_FIELDS, _protect_target_identifier))
+    for column in frame.columns.intersection(TARGET_IDENTITY_FIELDS):
+        frame[column] = frame[column].map(lambda value: value[1:], na_action="ignore")
+    return frame
 
 
 def read_file(file):
     """Reads a CSV or Excel file into a pandas DataFrame."""
     filename = file.filename.lower()
     if filename.endswith('.csv'):
-        return pd.read_csv(file, dtype=TRAINING_TARGET_DTYPES)
+        return _read_training_table(file)
     elif filename.endswith(('.xls', '.xlsx')):
-        return pd.read_excel(file, dtype=TRAINING_TARGET_DTYPES)
+        return _read_training_table(file, excel=True)
     else:
         raise ValueError("Unsupported file type")
+
+
+def _training_table_records(frame):
+    return frame.astype(object).where(frame.notna(), None).to_dict('records')
+
 
 def generate_plot_base64(plot_type, **kwargs):
     """Generates a base64-encoded image string for various plot types with QSARify branding."""
@@ -3251,6 +3270,12 @@ def upload_files():
                 return jsonify({"error": f"Training files may contain at most {MAX_TRAINING_UPLOAD_ROWS} rows."}), 413
             if len(df.columns) > MAX_TRAINING_UPLOAD_COLUMNS:
                 return jsonify({"error": f"Training files may contain at most {MAX_TRAINING_UPLOAD_COLUMNS} columns."}), 413
+            try:
+                rows, aliases = normalize_activity_records(_training_table_records(df), task_type="classification")
+            except ValueError as exc:
+                return jsonify({"error": f"File '{file.filename}': {exc}"}), 400
+            if rows:
+                df = pd.DataFrame.from_records(rows)
             if 'smiles' not in df.columns or not set(df.columns).intersection((*ACTIVITY_FIELDS, 'bioactivity_class')):
                 return jsonify({"error": f"File '{file.filename}' requires 'smiles' and activity measurements or 'bioactivity_class'."}), 400
             
@@ -3264,7 +3289,8 @@ def upload_files():
             file_info[file.filename] = {
                 "path": file_path,
                 "shape": df.shape,
-                "columns": df.columns.tolist()
+                "columns": df.columns.tolist(),
+                LEGACY_ALIAS_COUNT: aliases,
             }
             all_columns.update(df.columns.tolist())
             
@@ -3275,6 +3301,7 @@ def upload_files():
                 "rows": len(df),
                 "columns": df.columns.tolist(),
                 "data": preview_data_10,
+                LEGACY_ALIAS_COUNT: aliases,
                 "head": df.head(10).to_html(classes='table-auto w-full text-left text-xs', border=0, table_id=None)
             }
 
@@ -3314,15 +3341,21 @@ def process_data():
         # Read files from disk instead of session JSON data
         measured, class_only = [], []
         file_columns = []
+        normalized_aliases = 0
         for filename, file_info in uploaded_files.items():
             file_path = Path(file_info.get('path', '')).resolve()
             upload_root = Path(app.config['UPLOAD_FOLDER']).resolve()
             if upload_root not in file_path.parents or not file_path.is_file():
                 return jsonify({"error": "Uploaded training file is missing or outside the configured upload directory."}), 400
-            df = pd.read_csv(file_path, dtype=TRAINING_TARGET_DTYPES)
-            file_columns.append(set(df.columns))
-            rows = df.astype(object).where(df.notna(), None).to_dict('records')
-            (measured if set(df.columns).intersection(ACTIVITY_FIELDS) else class_only).extend(rows)
+            df = _read_training_table(file_path)
+            rows = _training_table_records(df)
+            aliases = file_info.get(LEGACY_ALIAS_COUNT)
+            if aliases is None:
+                rows, aliases = normalize_activity_records(rows, task_type="classification")
+            normalized_aliases += aliases
+            columns = {key for row in rows for key in row} if rows else set(df.columns)
+            file_columns.append(columns)
+            (measured if columns.intersection(ACTIVITY_FIELDS) else class_only).extend(rows)
         if len(measured) + len(class_only) > MAX_TRAINING_UPLOAD_ROWS * MAX_TRAINING_UPLOAD_FILES:
             return jsonify({"error": "The combined training data exceeds the configured row limit."}), 413
 
@@ -3330,6 +3363,8 @@ def process_data():
         rows = class_only
         if measured:
             rows, activity_audit = curate_activity_records(measured, class_only_records=class_only)
+        if measured or normalized_aliases:
+            activity_audit = {**(activity_audit or {}), LEGACY_ALIAS_COUNT: normalized_aliases}
         df = pd.DataFrame(rows, columns=None if rows else ['smiles', 'bioactivity_class'])
         if params.get('combine_strategy') == 'intersection':
             common_columns = set.intersection(*file_columns) | {'smiles', 'bioactivity_class'}

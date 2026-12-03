@@ -1,6 +1,8 @@
 import importlib
 import json
 
+import pytest
+
 from services.workspace_collection_jobs import process_collection_job
 
 
@@ -54,11 +56,12 @@ class FakeStore:
         raise AssertionError(f"Unexpected store call: {method} {path} {params} {payload}")
 
 
-def test_collection_stream_curates_groups_and_job_keeps_six_raw_rows(monkeypatch):
+@pytest.mark.parametrize("bound", [">", ">="])
+def test_collection_stream_curates_groups_and_job_keeps_raw_rows(monkeypatch, bound):
     app = importlib.import_module("app")
     measurements = [
-        ("CCO", ">", 10000), ("CCN", "<=", 10000), ("CCC", "=", 100),
-        ("CCC", ">", 10000), ("COC", "=", None), ("CCCl", "=", 0),
+        ("CCO", bound, 500), ("CCN", "<=", 500), ("CCC", "=", 100),
+        ("CCC", ">", 500), ("COC", "=", None), ("CCCl", "=", 0), ("CCBr", "=", "inf"),
     ]
     activities = [
         {"activity_id": i, "molecule_chembl_id": smiles, "standard_value": value,
@@ -72,38 +75,62 @@ def test_collection_stream_curates_groups_and_job_keeps_six_raw_rows(monkeypatch
     monkeypatch.setattr(app, "get_all_molecules_concurrently", lambda *_args: iter([molecules]))
 
     with app.app.test_client() as client:
-        response = client.get("/api/chembl-data-stream?uniprot_id=P12345&activity_type=IC50&threshold=10000")
+        response = client.get("/api/chembl-data-stream?uniprot_id=P12345&activity_type=IC50&threshold=500")
         assert response.status_code == 200
         payload = json.loads(response.get_data(as_text=True).strip().split("\n\n")[-1].removeprefix("data: "))
     assert payload["type"] == "result"
     assert [(row["smiles"], row["bioactivity_class"], row["pIC50"]) for row in payload["data"]] == [
         ("CCO", "Inactive", None), ("CCN", "Active", None),
     ]
-    assert payload["summary"]["input_rows"] == 6
+    assert payload["summary"]["input_rows"] == 7
     assert payload["summary"]["conflicting_duplicate_groups"] == 1
     assert payload["summary"]["exclusion_counts"]["missing_activity"] == 1
     assert payload["summary"]["exclusion_counts"]["non_positive_activity"] == 1
+    assert payload["summary"]["exclusion_counts"]["invalid_activity"] == 1
     assert payload["data"][0]["activity_measurements"][0]["standard_type"] == "IC50"
     assert payload["data"][0]["MW"] == 46
 
     store = FakeStore()
+    store.job["requested_config"]["threshold_nm"] = 500
     result = process_collection_job("job-1", store=store)
 
     assert result["status"] == "completed"
     assert len(store.datasets) == 1
-    assert store.datasets[0]["record_count"] == 6
+    assert store.datasets[0]["record_count"] == 7
     assert len(store.datasets[0]["content_sha256"]) == 64
     record = store.datasets[0]["records"][0]
-    assert record["standard_value"] == 10000
-    assert record["standard_relation"] == ">"
-    assert record["relation"] == ">"
+    assert record["standard_value"] == 500
+    assert record["standard_relation"] == bound
+    assert record["relation"] == bound
     assert record["bioactivity_class"] == "Inactive"
     assert record["pIC50"] is None
     assert store.datasets[0]["collection_config"]["qualifier_policy"] == "directional_bounds_v1"
     assert store.datasets[0]["collection_config"]["aggregation_policy"]
-    assert [row["bioactivity_class"] for row in store.datasets[0]["records"]][-2:] == [None, None]
+    assert store.datasets[0]["collection_config"]["threshold_nm"] == record["activity_threshold_nm"] == 500
+    assert [row["bioactivity_class"] for row in store.datasets[0]["records"]][-3:] == [None, None, None]
+    assert [row["bioactivity_class"] for row in store.datasets[0]["records"]][2:4] == ["Active", "Inactive"]
     assert store.datasets[0]["source_snapshot"]["report_id"] == "report-1"
     assert any(event["event_type"] == "completed" for event in store.events)
+
+
+def test_collection_stream_refuses_to_combine_incompatible_endpoints(monkeypatch):
+    app = importlib.import_module("app")
+    monkeypatch.setattr(app, "get_target", lambda _: {"target_chembl_id": "T1", "pref_name": "Synthetic target"})
+    rows = [
+        {"activity_id": index, "molecule_chembl_id": "M1", "standard_value": value, "relation": "=",
+         "standard_units": "nM", "standard_type": endpoint}
+        for index, (value, endpoint) in enumerate([(25, "Ki"), (100, "IC50")], 1)
+    ]
+    monkeypatch.setattr(app, "get_all_bioactivities", lambda *_: iter([rows]))
+    monkeypatch.setattr(app, "get_all_molecules_concurrently", lambda *_: iter([
+        {"M1": {"molecule_structures": {"canonical_smiles": "CCO"}}},
+    ]))
+    with app.app.test_client() as client:
+        response = client.get("/api/chembl-data-stream?uniprot_id=P12345&activity_type=IC50&threshold=500")
+        events = [json.loads(event.removeprefix("data: ")) for event in response.get_data(as_text=True).strip().split("\n\n")]
+    assert events[-1]["type"] == "error"
+    assert "incompatible activity endpoints" in json.dumps(events[-1])
+    assert all(event["type"] != "result" for event in events)
 
 
 def test_collection_job_stops_at_safe_cancellation_boundary(monkeypatch):

@@ -1,4 +1,6 @@
 import json
+from pathlib import Path
+import subprocess
 from io import StringIO
 
 import pandas as pd
@@ -220,3 +222,88 @@ def test_target_grouping_normalizes_numeric_ids_without_collapsing_leading_zeros
     assert [row["protein_id"] for row in rows] == ["00123"]
     assert audit["conflicting_duplicate_groups"] == 1
     assert audit["conflicting_duplicate_rows"] == 2
+
+
+def test_class_only_json_export_preserves_each_explicit_activity_id(tmp_path):
+    from experiments.run_benchmark import load_benchmark_input
+
+    explicit = [
+        {"target_name": "T1", "smiles": smiles, "bioactivity_class": "Active", "activity_id": identifier}
+        for smiles, identifier in (("CCO", 17), ("OCC", 18))
+    ]
+    control = measurement("T1", "CCN", "=", 25)
+    curated, _ = curate_dataset(explicit + [control], threshold_nm=500)
+    explicit_group = next(row for row in curated if row["smiles"] == "CCO")
+    assert explicit_group["activity_measurements"] == []
+    assert [source["activity_id"] for source in explicit_group["activity_class_evidence"]] == [17, 18]
+    export = tmp_path / "curated.json"
+    export.write_text(json.dumps({"records": curated, "collection_config": {"threshold_nm": 500}}), encoding="utf-8")
+    opposition = measurement("T1", "OCC", "=", 750)
+    opposition["activity_threshold_nm"] = 500
+    for records in (explicit + [control], load_benchmark_input(export)):
+        retained, audit = prepare_benchmark_frame(records + [opposition], one_hot_column="target_name")
+        assert retained[["smiles", "bioactivity_class"]].values.tolist() == [["CCN", "Active"]]
+        assert audit["conflicting_duplicate_groups"] == 1
+        assert audit["conflicting_duplicate_rows"] == 3
+
+
+@pytest.mark.parametrize("relation", [">", ">="])
+def test_browser_csv_preserves_activity_evidence_and_saved_cutoff(relation):
+    measured = measurement("T1", "CCO", "=", 750)
+    explicit = [
+        {"target_name": "T1", "smiles": "OCC", "bioactivity_class": "Active", "activity_id": 17},
+        {"target_name": "T1", "smiles": "CCN", "bioactivity_class": "Active", "activity_id": 18},
+    ]
+    cutoff_records = [
+        {**measurement("T1", "CCF", relation, 500), "activity_threshold_nm": 500, "standard_type": "Ki"},
+        {**measurement("T2", "CCF", "=", 750), "activity_threshold_nm": 500, "standard_type": "IC50"},
+        {**measurement("T1", "CCC", "=", 100), "activity_threshold_nm": 500},
+        {**measurement("T1", "CCC", ">", 500), "activity_threshold_nm": 500},
+    ]
+    invalid = [
+        {**measurement("T1", smiles, "=", value), "bioactivity_class": "Inactive"}
+        for smiles, value in (("CCCl", None), ("CCBr", "inf"), ("COC", 0))
+    ]
+    exported, audit = curate_dataset([measured, *cutoff_records, *invalid, *explicit], threshold_nm=10000)
+    assert audit["invalid_activity_rows"] == 3
+    assert audit["conflicting_duplicate_groups"] == 1
+    browser = Path(__file__).resolve().parents[2] / "frontend" / "app" / "DataCollection"
+    script = """
+        import { readFileSync } from 'node:fs'
+        import { collectionCsv } from './collectionCsv.ts'
+        import { prepareCollection } from './collectionResult.ts'
+        const { rows, audit } = JSON.parse(readFileSync(0, 'utf8'))
+        process.stdout.write(collectionCsv(prepareCollection(rows, audit, 'IC50').records))
+    """
+    csv = subprocess.run(
+        ["node", "--input-type=module", "-e", script],
+        cwd=browser, input=json.dumps({"rows": exported, "audit": audit}),
+        text=True, encoding="utf-8", capture_output=True, check=True,
+    ).stdout
+    frame = pd.read_csv(StringIO(csv))
+    assert set(frame["smiles"]) == {"CCO", "CCN", "CCF"}
+    assert frame.loc[frame["smiles"] == "CCN", "activity_measurements"].item() == "[]"
+    assert frame.loc[frame["smiles"] == "CCF", "bioactivity_class"].tolist() == ["Inactive", "Inactive"]
+    assert frame.loc[frame["smiles"] == "CCF", "standard_type"].tolist() == ["Ki", "IC50"]
+
+    retained, _ = prepare_benchmark_frame(frame, one_hot_column="target_name")
+    assert retained.loc[retained["smiles"] == "CCF", "bioactivity_class"].tolist() == ["Inactive", "Inactive"]
+    # The CSV schema supplies measurement columns even for rows with blank cells.
+    # A genuine blank measurement has no class-only provenance marker.
+    frame = pd.concat([frame, pd.DataFrame(invalid)], ignore_index=True)
+    retained, audit = prepare_benchmark_frame(frame, one_hot_column="target_name", activity_threshold_nm=500)
+    assert retained[["target_name", "smiles", "bioactivity_class"]].values.tolist() == [
+        ["T1", "CCN", "Active"], ["T1", "CCF", "Inactive"], ["T2", "CCF", "Inactive"],
+    ]
+    assert audit["conflicting_duplicate_groups"] == 1
+    assert audit["conflicting_duplicate_rows"] == 2
+    assert audit["invalid_activity_rows"] == 3
+    assert audit["exclusion_counts"]["missing_activity"] == 1
+
+
+def test_offline_reimport_rejects_incompatible_endpoint_provenance():
+    ki = {**measurement("T1", "CCO", "=", 25), "standard_type": "Ki"}
+    ic50 = {**measurement("T1", "OCC", "=", 50), "standard_type": "IC50"}
+    curated, _ = curate_dataset([ki])
+    with pytest.raises(ValueError, match="incompatible activity endpoints"):
+        prepare_benchmark_frame(curated + [ic50], one_hot_column="target_name")

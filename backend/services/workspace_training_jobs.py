@@ -13,8 +13,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Mapping
 
-from .activity_curation import activity_measurements, curate_activity_records, endpoint_identity, has_activity
-from .dataset_curation import curate_dataset
+from .activity_curation import LEGACY_ALIAS_COUNT, activity_measurements, endpoint_identity, has_activity, normalize_activity_records
+from .dataset_curation import curate_normalized_dataset, regression_response_rows
 from .target_intelligence_jobs import SupabaseWorkerStore
 from .workspace_training import MODEL_NAMES, train_workspace_dataset
 
@@ -84,33 +84,31 @@ def _load_training_inputs(
         "user_id": f"eq.{run['user_id']}",
     }) or []
     target_by_id = {str(row["id"]): row for row in targets}
-    prepared: list[dict[str, Any]] = []
-    activity_records: list[dict[str, Any]] = []
+    source_rows: list[dict[str, Any]] = []
     response_endpoints: dict[str, set[str]] = {}
     classification = run.get("task_type") != "regression"
-    relevant_keys = ("curated_smiles", "smiles", "label", "bioactivity_class", "pIC50", "scaffold")
+    relevant_keys = ("curated_smiles", "smiles", "bioactivity_class", "pIC50", "scaffold")
+    aliases = 0
     for dataset in datasets:
         if dataset.get("status") != "ready_for_training":
             raise ValueError(f"Dataset {dataset.get('id')} is not ready_for_training")
         target = target_by_id.get(str(dataset.get("workspace_target_id")))
         if not target:
             raise ValueError("Training dataset target ownership could not be verified")
-        raw_records = dataset.get("records") or []
-        records = dataset.get("curated_records") if isinstance(dataset.get("curated_records"), list) else raw_records
-        raw_measurements = [row for row in raw_records if isinstance(row, Mapping) and has_activity(row)]
-        if raw_measurements:
-            raw_labels = [row for row in raw_records if isinstance(row, Mapping) and not has_activity(row)]
-            if not classification:
-                raw_labels, _ = curate_dataset(raw_labels)
-            records = raw_labels + raw_measurements
+        stored_records = dataset.get("records") or dataset.get("curated_records") or []
+        try:
+            records, converted = normalize_activity_records(
+                [record for record in stored_records if isinstance(record, Mapping)],
+            )
+        except ValueError as exc:
+            raise ValueError(f"Dataset {dataset.get('id')}: {exc}") from None
+        aliases += converted
         config = dataset.get("collection_config") or {}
         threshold = config.get("threshold_nm")
         identity = _target_identity(target)
         response = str(target["id"]) if run.get("architecture") == "separate_models" else "pooled"
         endpoints = response_endpoints.setdefault(response, set())
         for record in records:
-            if not isinstance(record, Mapping):
-                continue
             if has_activity(record):
                 standard_type = record.get("standard_type") or config.get("activity_type")
                 try:
@@ -121,7 +119,7 @@ def _load_training_inputs(
                     if endpoint := endpoint_identity(value):
                         endpoints.add(endpoint)
                 row_cutoff = record.get("activity_threshold_nm")
-                activity_records.append({
+                source_rows.append({
                     **record,
                     "standard_type": standard_type,
                     "target_identity": identity,
@@ -130,34 +128,26 @@ def _load_training_inputs(
                     "activity_threshold_nm": threshold if row_cutoff is None else row_cutoff,
                 })
             else:
-                item = {key: record[key] for key in relevant_keys if key in record}
+                item = dict(record)
                 item.update(
                     target_identity=identity, workspace_target_id=target["id"], target_key=target.get("target_key"),
                 )
-                if classification and item.get("label") in (0, 1, "0", "1"):
-                    item["bioactivity_class"] = "Active" if int(item["label"]) == 1 else "Inactive"
-                if classification:
-                    contributes = item.get("bioactivity_class") in ("Active", "Inactive")
-                else:
-                    contributes = item.get("label", item.get("pIC50")) is not None
+                contributes = item.get("bioactivity_class") in ("Active", "Inactive") or (
+                    not classification and item.get("pIC50") is not None
+                )
                 if contributes and (item.get("curated_smiles") or item.get("smiles")):
                     if endpoint := endpoint_identity(config.get("activity_type")):
                         endpoints.add(endpoint)
-                prepared.append(item)
+                source_rows.append(item)
         if len(endpoints) > 1:
             raise ValueError("Selected datasets contain incompatible activity endpoints for one training response.")
-    activity_audit = {}
-    if activity_records:
-        curated, activity_audit = curate_activity_records(
-            activity_records, class_only_records=prepared if classification else (), target_column="workspace_target_id",
-        )
-        if classification:
-            prepared = []
-        for row in curated:
-            prepared.append({
-                key: row[key] for key in (*relevant_keys, "target_identity", "workspace_target_id", "target_key")
-                if key in row
-            })
+    curated, summary = curate_normalized_dataset(source_rows)
+    feature_rows = curated if classification else regression_response_rows(curated)
+    prepared = [
+        {key: row[key] for key in (*relevant_keys, "target_identity", "workspace_target_id", "target_key") if key in row}
+        for row in feature_rows
+    ]
+    activity_audit = {**summary, LEGACY_ALIAS_COUNT: aliases} if "conflicting_duplicate_groups" in summary or aliases else {}
     return prepared, activity_audit
 
 

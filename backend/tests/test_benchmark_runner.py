@@ -135,3 +135,43 @@ def test_target_specific_records_are_preserved_without_target_one_hot_encoding()
 
     assert len(cleaned) == 2
     assert audit["dedup_group_columns"] == ["target_name", "_canonical_smiles"]
+
+
+@pytest.mark.parametrize("file_type", ["csv", "json"])
+@pytest.mark.parametrize("measured", [False, True])
+def test_offline_reimport_normalizes_and_checks_aliases_in_either_order(tmp_path, file_type, measured):
+    path = tmp_path / f"dataset.{file_type}"
+
+    def reimport(records):
+        if file_type == "csv":
+            pd.DataFrame(records, index=[10, 20]).to_csv(path, index=False)
+        else:
+            path.write_text(json.dumps({"records": records}), encoding="utf-8")
+        return prepare_benchmark_frame(load_benchmark_input(path), one_hot_column=None)
+
+    # In CSVs, measurement columns describe the whole file. A measured JSON
+    # export can also contain separate observations with only class evidence.
+    control = {"smiles": "CCN", "bioactivity_class": "Inactive"}
+    if measured:
+        control.update(standard_value=20000, standard_relation="=", standard_units="nM")
+    sample = {"smiles": "CCO", "bioactivity_class": "Active", "label": 1}
+    if measured and file_type == "csv":
+        sample.update(standard_value=100, standard_relation="=", standard_units="nM")
+    inputs = [sample, control]
+    for records in (inputs, inputs[::-1]):
+        cleaned, audit = reimport(records)
+        assert cleaned.set_index("smiles")["bioactivity_class"].to_dict() == {"CCO": "Active", "CCN": "Inactive"}
+        assert "label" not in cleaned
+        assert audit["legacy_label_aliases_normalized"] == 1
+        contradictory = [{**row, "bioactivity_class": "Inactive"} if "label" in row else row for row in records]
+        with pytest.raises(ValueError, match="conflicting bioactivity_class and legacy label values"):
+            reimport(contradictory)
+
+
+def test_offline_csv_class_schema_resolves_binary_alias_and_preserves_index():
+    frame = pd.DataFrame([{"smiles": "CCO", "label": 1}, {"smiles": "CCN", "label": 0}], index=[20, 10])
+    cleaned, audit = prepare_benchmark_frame(frame, one_hot_column=None)
+    assert cleaned["bioactivity_class"].to_dict() == {20: "Active", 10: "Inactive"}
+    assert audit["legacy_label_aliases_normalized"] == 2
+    with pytest.raises(ValueError, match="ambiguous binary legacy label"):
+        prepare_benchmark_frame(frame.to_dict("records"), one_hot_column=None)
