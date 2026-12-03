@@ -32,3 +32,9 @@ The usual contract sections, with these in particular:
 - the metric table before and after, for both runs;
 - the tie-break rule, stated in one sentence;
 - **Manuscript impact**: every sentence in `manuscript/02_implementation_methods.md`, `03_results.md` and `supp_S1_target_intelligence_prompts_and_scoring.md` that states a ranking metric or describes how candidates are ordered, quoted, with proposed replacement wording. Note that the referees also ask for the metric to be renamed to say it measures accession-set agreement against the case reference; that renaming is a manuscript change, not yours, but list where it is needed.
+
+## Scope note from the orchestrator
+
+Another worker is editing `backend/app.py`, `backend/services/activity_curation.py`, `dataset_curation.py`, `workspace_training_jobs.py`, `workspace_preparation.py`, the curation test files and `frontend/app/api/target-intelligence/` at the same time. Do not touch any of those. Your allowed paths list the exact files you may edit; put new tests in `backend/tests/test_target_intelligence_ranking.py` and new outputs under `backend/experiments/b3-deterministic-ranking/`.
+
+If the backend test suite shows failures in curation or ModelBench tests, they are that worker's in-flight edits, not yours. Report them as observed and move on; do not try to fix them.
