@@ -416,7 +416,7 @@
   ],
   "network": true,
   "verify": true,
-  "status": "done",
+  "status": "committed",
   "account": "w02",
   "started": "2026-12-03_1615",
   "finished": "2026-12-03_1622",
