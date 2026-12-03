@@ -730,7 +730,7 @@
   ],
   "network": true,
   "verify": true,
-  "status": "done",
+  "status": "committed",
   "account": "w02",
   "started": "2026-12-03_1834",
   "finished": "2026-12-03_1842",
@@ -752,5 +752,21 @@
   "finished": "2026-12-03_1847",
   "report": "revision_app/reports/B6_label_field_overload_fix__verify_REPORT.md",
   "threadId": "01a23cc9-2af6-7101-9e43-807e180cf987"
+ },
+ {
+  "id": "B7_curation_audit_residue",
+  "title": "Two known curation audit/validation gaps left open when the label series closed",
+  "model": "gpt-6.2-sol",
+  "effort": "medium",
+  "mode": "write",
+  "paths": [
+   "backend/services/activity_curation.py",
+   "backend/services/workspace_preparation.py",
+   "backend/tests/",
+   "backend/experiments/b1-activity-qualifiers/"
+  ],
+  "network": true,
+  "verify": true,
+  "status": "queued"
  }
 ]
