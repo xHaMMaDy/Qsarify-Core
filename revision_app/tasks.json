@@ -214,7 +214,7 @@
   ],
   "network": true,
   "verify": true,
-  "status": "done",
+  "status": "committed",
   "account": "w05",
   "started": "2026-12-03_1517",
   "finished": "2026-12-03_1543",
