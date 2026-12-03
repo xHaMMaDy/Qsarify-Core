@@ -38,6 +38,8 @@ type TargetResult = {
     labels: string[]
     explanations: {
       literature_hits: number
+      unique_source_count?: number
+      scoring_hits?: number
       chembl_activity_count: number | null
       reviewed_human_uniprot: boolean
       chembl_status?: string
@@ -965,7 +967,8 @@ export default function TargetIntelligencePage() {
                       {target.scores.explanations.composite_unavailable_reason && (
                         <p className="text-amber-200">{target.scores.explanations.composite_unavailable_reason}</p>
                       )}
-                      <p>Direct literature records: <span className="text-stone-100">{target.scores.explanations.literature_hits}</span></p>
+                      <p>Unique supporting source IDs: <span className="text-stone-100">{target.scores.explanations.unique_source_count ?? new Set(target.evidence).size}</span></p>
+                      <p>Scoring hits: <span className="text-stone-100">{target.scores.explanations.scoring_hits ?? target.scores.explanations.literature_hits}</span></p>
                       <p>ChEMBL activity records: <span className="text-stone-100">{target.scores.explanations.chembl_activity_count ?? "unavailable"}</span></p>
                     </div>
                     {target.scores.labels.length > 0 && <div className="mt-4 space-y-2">{target.scores.labels.map((label) => <p key={label} className="rounded-xl border border-amber-500/20 bg-amber-500/10 px-3 py-2 text-xs text-amber-200">{label}</p>)}</div>}
