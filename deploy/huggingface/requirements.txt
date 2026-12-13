@@ -2,3 +2,4 @@ huggingface_hub==2.4.0
 requests==2.32.5
 python-dotenv==1.2.1
 playwright==1.50.0
+openpyxl==3.1.5

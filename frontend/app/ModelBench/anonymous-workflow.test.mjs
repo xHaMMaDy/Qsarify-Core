@@ -9,7 +9,11 @@ assert.equal(baseURL.hostname, "127.0.0.1")
 const csv = {
   name: "example.csv",
   mimeType: "text/csv",
-  buffer: Buffer.from("smiles,bioactivity_class\n" + "CCO,Active\nCCN,Inactive\n".repeat(20)),
+  buffer: Buffer.from("smiles,bioactivity_class\n" + Array.from({ length: 5 }, (_, i) => {
+    const chain = "C".repeat(i + 2)
+    return ["O", "=O", "Cl", "F", "N", "#N", "Br", "I"]
+      .map((suffix, j) => chain + suffix + (j < 4 ? ",Active\n" : ",Inactive\n")).join("")
+  }).join("")),
 }
 const features = { use_fingerprints: { type: "Morgan", radius: 2, nbits: 8 } }
 const trainingPath = "/api/training/train"

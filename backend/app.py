@@ -3360,7 +3360,7 @@ def process_data():
         measured, class_only = [], []
         file_columns = []
         normalized_aliases = 0
-        for filename, file_info in uploaded_files.items():
+        for file_info in uploaded_files.values():
             file_path = Path(file_info.get('path', '')).resolve()
             upload_root = Path(app.config['UPLOAD_FOLDER']).resolve()
             if upload_root not in file_path.parents or not file_path.is_file():
@@ -3377,25 +3377,24 @@ def process_data():
         if len(measured) + len(class_only) > MAX_TRAINING_UPLOAD_ROWS * MAX_TRAINING_UPLOAD_FILES:
             return jsonify({"error": "The combined training data exceeds the configured row limit."}), 413
 
-        activity_audit = None
-        rows = class_only
-        if measured:
-            rows, activity_audit = curate_activity_records(measured, class_only_records=class_only)
-        if measured or normalized_aliases:
-            activity_audit = {**(activity_audit or {}), LEGACY_ALIAS_COUNT: normalized_aliases}
-        df = pd.DataFrame(rows, columns=None if rows else ['smiles', 'bioactivity_class'])
+        # Reconcile across uploads before intersection can remove target columns.
+        rows, activity_audit = curate_activity_records(measured, class_only_records=class_only)
+        activity_audit[LEGACY_ALIAS_COUNT] = normalized_aliases
+        activity_audit['duplicate_policy'] += (
+            ' Retain one canonical parent row when labels agree and exclude the group when they conflict. '
+            'Different targets remain separate, and missing targets share one unspecified target.'
+        )
+        if not rows:
+            return jsonify({
+                'error': 'No valid labelled molecules remain after activity and SMILES validation and duplicate reconciliation.',
+                'summary': {'activity_curation': activity_audit},
+            }), 400
+
+        df = pd.DataFrame(rows)
         if params.get('combine_strategy') == 'intersection':
             common_columns = set.intersection(*file_columns) | {'smiles', 'bioactivity_class'}
             df = df.loc[:, df.columns.isin(common_columns)]
-        df = df.loc[df['smiles'].map(lambda value: isinstance(value, str) and bool(value.strip()))
-                    & df['bioactivity_class'].isin(['Active', 'Inactive'])].copy()
         df['mol'] = df['smiles'].apply(Chem.MolFromSmiles)
-        df = df.dropna(subset=['mol'])
-        if df.empty:
-            error = {"error": "No valid labelled molecules remain after activity and SMILES validation."}
-            if activity_audit is not None:
-                error["summary"] = {"activity_curation": activity_audit}
-            return jsonify(error), 400
 
         anonymous = not _is_signed_in()
         feature_width = 0
@@ -3511,10 +3510,14 @@ def process_data():
         response_data = {
             "message": "Data processing complete.", 
             "data_id": data_id,  # Include data_id in response
-            "summary": {"processed_shape": X.shape, "original_distribution": original_distribution, "resampled_distribution": resampled_distribution, "suggestion": suggestion}
+            "summary": {
+                "processed_shape": X.shape,
+                "original_distribution": original_distribution,
+                "resampled_distribution": resampled_distribution,
+                "suggestion": suggestion,
+                "activity_curation": activity_audit,
+            },
         }
-        if activity_audit is not None:
-            response_data['summary']['activity_curation'] = activity_audit
         return Response(json.dumps(response_data, cls=NumpyJSONEncoder), mimetype='application/json')
     except ValueError as e:
         return jsonify({"error": str(e)}), 400

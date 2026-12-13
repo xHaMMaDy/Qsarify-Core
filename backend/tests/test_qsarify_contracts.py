@@ -1002,18 +1002,135 @@ def test_modelbench_rejects_incompatible_endpoints_before_features(modelbench_cl
     assert "incompatible activity endpoints" in response.get_json()["error"]
 
 
-def test_modelbench_class_only_upload_passes_explicit_labels_through(modelbench_client):
-    data = b"smiles,protein_id,bioactivity_class\nCCO,T1,Active\nOCC,T1,Inactive\nCCN,T1,Active\n"
-    assert modelbench_client.post("/api/training/upload", data={"files": (io.BytesIO(data), "explicit.csv")}).status_code == 200
+@pytest.mark.parametrize("multiple_targets", [False, True], ids=["one-target", "two-targets"])
+@pytest.mark.parametrize("layout", ["single", "forward", "reverse"])
+def test_modelbench_reconciles_class_only_audit_fixture_before_split(modelbench_client, monkeypatch, multiple_targets, layout):
+    smiles = "CCO CCN CCOC CCC OCC CCCl CCBr CCF CC[NH3+].[Cl-] CCOO".split()
+    targets = ["A"] * 10
+    if multiple_targets:
+        targets[4] = targets[8] = "B"
+    labels = ["Active"] * 5 + ["Inactive"] * 5
+    rows = [f"{smile},{target},{label}\n" for smile, target, label in zip(smiles, targets, labels, strict=True)]
+    batches = [rows] if layout == "single" else [rows[:4], rows[4:]]
+    files = [
+        (io.BytesIO(("smiles,protein_id,bioactivity_class\n" + "".join(batch)).encode()), f"audit-{index}.csv")
+        for index, batch in enumerate(batches)
+    ]
+    upload = modelbench_client.post("/api/training/upload", data={"files": files[::-1] if layout == "reverse" else files})
+    assert upload.status_code == 200
+
+    fingerprint = qsarify_app.get_fingerprints
+    parents = []
+
+    def record_fingerprint(molecule, **kwargs):
+        parents.append(Chem.MolToSmiles(molecule))
+        return fingerprint(molecule, **kwargs)
+
+    monkeypatch.setattr(qsarify_app, "get_fingerprints", record_fingerprint)
     response = modelbench_client.post("/api/training/process-data", json={
-        "use_fingerprints": {"enabled": True, "radius": 2, "nbits": 8},
+        "use_fingerprints": {"radius": 2, "nbits": 32},
+        "use_one_hot": True,
+        "one_hot_column": "protein_id",
     })
     assert response.status_code == 200
     payload = response.get_json()
-    assert payload["summary"]["processed_shape"] == [3, 8]
-    assert "activity_curation" not in payload["summary"]
-    data = qsarify_app.processed_data_store[payload["data_id"]]["processed_data"]
-    assert json.loads(data["y"])["data"] == [1, 0, 1]
+    summary = payload["summary"]
+    audit = summary["activity_curation"]
+    assert audit["input_rows"] == 10
+    assert audit["duplicate_rows_collapsed"] == (0 if multiple_targets else 1)
+    assert audit["conflicting_duplicate_groups"] == (0 if multiple_targets else 1)
+    assert audit["conflicting_duplicate_rows"] == (0 if multiple_targets else 2)
+    assert summary["processed_shape"] == ([10, 34] if multiple_targets else [7, 33])
+
+    expected = {
+        ("A", "CCO"): 1, ("A", "CCOC"): 1, ("A", "CCC"): 1,
+        ("A", "CCCl"): 0, ("A", "CCBr"): 0, ("A", "CCF"): 0, ("A", "CCOO"): 0,
+    }
+    if multiple_targets:
+        expected.update({("A", "CCN"): 1, ("B", "CCO"): 1, ("B", "CCN"): 0})
+    stored = qsarify_app.processed_data_store[payload["data_id"]]["processed_data"]
+    X = pd.read_json(io.StringIO(stored["X"]), orient="split")
+    y = pd.read_json(io.StringIO(stored["y"]), orient="split", typ="series")
+    X_train, X_test, y_train, y_test = qsarify_app._split_raw_tuning_data(X, y, {"test_size": 0.2})
+    observed_partitions = []
+    for features, classes in ((X_train, y_train), (X_test, y_test)):
+        assert features.index.equals(classes.index)
+        observed = set()
+        for index, row in features.iterrows():
+            parent = parents[index]
+            target = row.filter(like="protein_id_").idxmax().removeprefix("protein_id_")
+            pair = (target, parent)
+            assert pair not in observed
+            assert classes[index] == expected[pair]
+            assert row.filter(like="fp_").tolist() == list(fingerprint(
+                Chem.MolFromSmiles(parent), fp_type="Morgan", radius=2, nBits=32,
+            ))
+            observed.add(pair)
+        observed_partitions.append(observed)
+    train_pairs, test_pairs = observed_partitions
+    assert train_pairs.isdisjoint(test_pairs)
+    assert train_pairs | test_pairs == set(expected)
+
+
+@pytest.mark.parametrize("strategy", ["union", "intersection"])
+@pytest.mark.parametrize("reverse", [False, True])
+def test_modelbench_reconciles_class_only_across_files(modelbench_client, strategy, reverse):
+    first = [
+        "CCO,00123,,1,one", "CCC,,Active,,three", "invalid,00123,Active,,one", "CCN,00123,Unknown,,one",
+    ]
+    second = [
+        "OCC,00123,,1,one", "CCO,123,,0,two", "C(C)C,,Inactive,,four", ",123,Active,,two",
+    ]
+    files = []
+    for name, target, rows in (("first.csv", "protein_id", first), ("second.csv", "target_identity", second)):
+        data = f"smiles,{target},bioactivity_class,label,category\n" + "\n".join(rows[::-1] if reverse else rows)
+        files.append((io.BytesIO(data.encode()), name))
+    upload = modelbench_client.post("/api/training/upload", data={"files": files[::-1] if reverse else files})
+    assert upload.status_code == 200
+    response = modelbench_client.post("/api/training/process-data", json={
+        "combine_strategy": strategy, "use_one_hot": True, "one_hot_column": "category",
+    })
+    assert response.status_code == 200
+    payload = response.get_json()
+    summary = payload["summary"]
+    assert summary["processed_shape"] == [2, 2]
+    audit = summary["activity_curation"]
+    assert audit["input_rows"] == 8
+    assert audit["legacy_label_aliases_normalized"] == 3
+    assert audit["duplicate_groups_collapsed"] == audit["duplicate_rows_collapsed"] == 1
+    assert audit["conflicting_duplicate_groups"] == 1
+    assert audit["conflicting_duplicate_rows"] == 2
+    assert audit["invalid_label_rows"] == 1
+    assert audit["exclusion_counts"]["invalid_smiles"] == audit["exclusion_counts"]["missing_smiles"] == 1
+    stored = qsarify_app.processed_data_store[payload["data_id"]]["processed_data"]
+    X = pd.read_json(io.StringIO(stored["X"]), orient="split")
+    y = pd.read_json(io.StringIO(stored["y"]), orient="split", typ="series")
+    assert X.index.equals(y.index)
+    assert dict(zip(X.idxmax(axis=1), y, strict=True)) == {"category_one": 1, "category_two": 0}
+
+
+def test_modelbench_reports_all_conflicting_class_only_rows(modelbench_client, monkeypatch):
+    files = [
+        (io.BytesIO(b"smiles,bioactivity_class,category\nCCO,Active,A\n"), "target-a.csv"),
+        (io.BytesIO(b"smiles,bioactivity_class,category\nOCC,Inactive,B\n"), "target-b.csv"),
+    ]
+    assert modelbench_client.post("/api/training/upload", data={"files": files}).status_code == 200
+
+    def unexpected_feature(*args, **kwargs):
+        pytest.fail("Feature construction began without any reconciled rows")
+
+    monkeypatch.setattr(qsarify_app, "OneHotEncoder", unexpected_feature)
+    response = modelbench_client.post("/api/training/process-data", json={
+        "use_one_hot": True, "one_hot_column": "category",
+    })
+    assert response.status_code == 400
+    payload = response.get_json()
+    assert "duplicate reconciliation" in payload["error"]
+    audit = payload["summary"]["activity_curation"]
+    assert "unspecified target" in audit["duplicate_policy"]
+    assert audit["conflicting_duplicate_groups"] == 1
+    assert audit["conflicting_duplicate_rows"] == 2
+    assert audit["retained_observations"] == 0
 
 
 @pytest.mark.parametrize("conflict", [False, True])

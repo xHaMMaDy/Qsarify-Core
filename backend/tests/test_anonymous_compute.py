@@ -205,12 +205,21 @@ def test_anonymous_feature_budget_counts_the_combined_width(client, monkeypatch,
 def test_anonymous_modelbench_train_tune_and_evaluate(client, monkeypatch):
     # Run the real task bodies in the test process.
     monkeypatch.setattr(server.executor, "submit", lambda task, *args: task(*args))
-    data = b"smiles,bioactivity_class\n" + b"CCO,Active\nCCN,Inactive\n" * 20
+    classes = {"Active": ("O", "=O", "Cl", "F"), "Inactive": ("N", "#N", "Br", "I")}
+    rows = [
+        f"{'C' * length}{suffix},{label}\n"
+        for label, suffixes in classes.items()
+        for suffix in suffixes
+        for length in range(2, 7)
+    ]
+    data = ("smiles,bioactivity_class\n" + "".join(rows)).encode()
     upload = client.post("/api/training/upload", data={"files": (io.BytesIO(data), "example.csv")})
     assert upload.status_code == 200
-    assert client.post("/api/training/process-data", json={
+    prepared = client.post("/api/training/process-data", json={
         "use_fingerprints": {"type": "Morgan", "radius": 2, "nbits": 8},
-    }).status_code == 200
+    })
+    assert prepared.status_code == 200
+    assert prepared.get_json()["summary"]["original_distribution"] == {"1": 20, "0": 20}
 
     model = "LogisticRegression"
     # ModelBench sends the numeric slider position. The training worker converts

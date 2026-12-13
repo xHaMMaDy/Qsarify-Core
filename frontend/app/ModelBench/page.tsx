@@ -2207,7 +2207,7 @@ export default function ModelBenchPage() {
                     <div className="absolute inset-0 bg-primary/6 opacity-0 group-hover:opacity-100 transition-opacity duration-700"></div>
                     <div className="relative z-10">
                       <p className="text-foreground/80 mb-6 text-center font-medium">
-                        Select one or more CSV or Excel files. Files must contain 'smiles' and 'bioactivity_class' columns.
+                        Upload CSV or Excel files with <code>smiles</code> and either <code>bioactivity_class</code> (Active or Inactive) or activity measurements. Include a target identifier such as <code>protein_id</code> when combining targets. Rows without a recognised identifier share one target.
                       </p>
                   <input
                     type="file"
@@ -2800,6 +2800,14 @@ export default function ModelBenchPage() {
                       Final feature matrix shape: {processSummary.processed_shape?.[0]} rows, {processSummary.processed_shape?.[1]} features
                     </p>
                     
+                    {processSummary.activity_curation && (
+                      <p className="text-sm text-foreground/80 mb-4">
+                        ModelBench groups rows by target and curated parent structure.
+                        {" "}It merged {processSummary.activity_curation.duplicate_rows_collapsed} duplicate rows
+                        {" "}and excluded {processSummary.activity_curation.conflicting_duplicate_rows} rows with conflicting labels.
+                        {" "}The same parent can occur in both partitions under different targets.
+                      </p>
+                    )}
                     {processSummary.suggestion && (
                       <p className="mt-4 text-sm text-amber-300 bg-amber-900/50 p-3 rounded-md border border-amber-700">
                         {processSummary.suggestion}
@@ -2808,7 +2816,7 @@ export default function ModelBenchPage() {
                     
                     <div className={`grid grid-cols-1 ${processSummary.resampled_distribution ? 'md:grid-cols-2' : ''} gap-4 mt-4 text-left`}>
                       <div>
-                        <h5 className="font-semibold mb-1 text-foreground">Original Bioactivity Distribution</h5>
+                        <h5 className="font-semibold mb-1 text-foreground">Bioactivity Distribution After Curation</h5>
                         <ul className="text-muted-foreground pl-5 list-disc">
                           {Object.entries(processSummary.original_distribution || {}).map(([cls, count]) => (
                             <li key={cls}>{cls === '1' ? 'Active' : 'Inactive'}: {String(count)}</li>
