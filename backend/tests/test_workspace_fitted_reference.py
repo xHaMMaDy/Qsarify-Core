@@ -80,8 +80,8 @@ def _call(monkeypatch, tmp_path, store, smiles, target=None):
 
 def _partition_records():
     return [
-        _row("C1CCCCC1", "Active", "cyclohexyl"), _row("CC1CCCCC1", "Inactive", "cyclohexyl"),
-        _row("c1ccccc1", "Active", "phenyl"), _row("Cc1ccccc1", "Inactive", "phenyl"),
+        _row("C1CCCCC1", "Active", "C1CCCCC1"), _row("CC1CCCCC1", "Inactive", "C1CCCCC1"),
+        _row("c1ccccc1", "Active", "c1ccccc1"), _row("Cc1ccccc1", "Inactive", "c1ccccc1"),
     ]
 
 
@@ -95,9 +95,9 @@ def _dataset(dataset_id, target, records):
 def test_fitted_references_ignore_dataset_order_conflicts_and_unrelated_targets(monkeypatch, tmp_path):
     rows = _partition_records()
     store = FixtureStore([
-        _dataset("dataset-a", "A", rows[:2] + [_row("CCN", "Active", "conflict")]),
-        _dataset("dataset-b", "A", rows[2:] + [_row("CC[NH3+].[Cl-]", "Inactive", "conflict")]),
-        _dataset("dataset-c", "B", [_row("C1CC1", "Active", "unrelated")]),
+        _dataset("dataset-a", "A", rows[:2] + [_row("CCN", "Active", "__acyclic__")]),
+        _dataset("dataset-b", "A", rows[2:] + [_row("CC[NH3+].[Cl-]", "Inactive", "__acyclic__")]),
+        _dataset("dataset-c", "B", [_row("C1CC1", "Active", "C1CC1")]),
     ])
     run = {"dataset_ids": [row["id"] for row in store.datasets], "workspace_id": WORKSPACE, "user_id": OWNER,
            "task_type": "classification", "architecture": "separate_models"}
@@ -150,12 +150,15 @@ def test_fitted_reference_after_position_10000_is_scored(monkeypatch, tmp_path):
 
     monkeypatch.setattr(workspace_training, "GroupShuffleSplit", FixedSplit)
     monkeypatch.setattr(workspace_training, "_models", lambda _: {"logistic_regression": DummyClassifier()})
-    rows = [_row("CC", "Active", "fitted"), _row("CCC", "Inactive", "fitted")] * 5000
-    rows += [_row("c1ccccc1", "Active", "fitted"), _row("CO", "Active", "held-out"), _row("CN", "Inactive", "held-out")]
+    rows = [_row("CC", "Active", "__acyclic__"), _row("CCC", "Inactive", "__acyclic__")] * 5000
+    rows += [_row("c1ccccc1", "Active", "c1ccccc1"),
+             _row("C1CCCCC1", "Active", "C1CCCCC1"), _row("CC1CCCCC1", "Inactive", "C1CCCCC1")]
     with rdBase.BlockLogs():
         artifact, _, manifest, _ = _train(tmp_path, rows)
     membership = manifest["fitted_reference_rows"]
     assert membership[10000]["curated_smiles"] == "c1ccccc1"
+    assert membership[10000]["record_index"] == 10000
+    assert [row["partition"] for row in manifest["split_assignments"]] == ["fitted"] * 10001 + ["test"] * 2
     assert len({entry["row_id"] for entry in membership}) == 10001
     status, body = _call(monkeypatch, tmp_path, FixtureStore(artifact=artifact), ["c1ccccc1"])
     assert status == 200
@@ -251,6 +254,7 @@ def test_mlp_validation_only_target_is_excluded_before_prediction(monkeypatch, t
             pass
 
         def split(self, X, y, *, groups):
+            assert set(groups[:20]).isdisjoint(groups[20:])
             yield np.arange(20), np.arange(20, 22)
 
     from sklearn.neural_network import _multilayer_perceptron
@@ -277,10 +281,11 @@ def test_mlp_validation_only_target_is_excluded_before_prediction(monkeypatch, t
     # With this feature width and seed, MLP reserves rows 5 and 16.
     rows = [
         _row("c1ccccc1" if index == 5 else "CCC" if index % 2 else "CC",
-             "Active" if index % 2 else "Inactive", "outer-train", "B" if index == 5 else "A")
+             "Active" if index % 2 else "Inactive", "c1ccccc1" if index == 5 else "__acyclic__",
+             "B" if index == 5 else "A")
         for index in range(20)
     ]
-    rows += [_row("c1ccncc1", "Inactive", "held-out"), _row("CO", "Active", "held-out")]
+    rows += [_row("c1ccncc1", "Inactive", "c1ccncc1"), _row("Cc1ccncc1", "Active", "c1ccncc1")]
     _, _, logistic_manifest, logistic_ad = _train(tmp_path, rows, "pooled_multitarget")
     artifact, _, mlp_manifest, mlp_ad = _train(tmp_path, rows, "pooled_multitarget", "neural_network")
 
@@ -292,6 +297,11 @@ def test_mlp_validation_only_target_is_excluded_before_prediction(monkeypatch, t
     assert mlp_manifest["fitted_reference"]["internal_validation_records"] == 2
     assert mlp_manifest["fitted_reference"]["target_counts"] == mlp_ad["fitted_target_counts"] == {"A": 18, "B": 0}
     assert all(row["target_identity"] == "A" for row in mlp_manifest["fitted_reference_rows"])
+    assert [row["partition"] for row in logistic_manifest["split_assignments"]] == ["fitted"] * 20 + ["test"] * 2
+    assignments = mlp_manifest["split_assignments"]
+    assert {row["record_index"] for row in assignments if row["partition"] == "internal_validation"} == {5, 16}
+    assert {row["record_index"] for row in assignments if row["partition"] == "test"} == {20, 21}
+    assert {row["record_index"] for row in mlp_manifest["fitted_reference_rows"]} == set(range(20)) - {5, 16}
     assert mlp_ad["mean_max_similarity"] < logistic_ad["mean_max_similarity"]
 
     def unexpected_worker(**kwargs):
@@ -337,8 +347,8 @@ def test_deployment_curates_once_before_prediction_and_fitted_domain(monkeypatch
     from services import workspace_prediction
 
     rows = [
-        _row("Nc1ccccc1", "Active", "phenyl"), _row("Cc1ccccc1", "Inactive", "phenyl"),
-        _row("NC1CCCCC1", "Active", "cyclohexyl"), _row("CC1CCCCC1", "Inactive", "cyclohexyl"),
+        _row("Nc1ccccc1", "Active", "c1ccccc1"), _row("Cc1ccccc1", "Inactive", "c1ccccc1"),
+        _row("NC1CCCCC1", "Active", "C1CCCCC1"), _row("CC1CCCCC1", "Inactive", "C1CCCCC1"),
     ]
     if pooled:
         rows += [{**row, "target_identity": "B"} for row in rows]

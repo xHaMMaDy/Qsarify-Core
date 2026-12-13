@@ -2793,7 +2793,7 @@ def target_intelligence_public_artifact_download():
         if kind != "model" and manifest.is_file() and not manifest.is_symlink():
             # Keep training rows private, including when a sidecar has no registered summary.
             metadata = registered_manifest if "fitted_reference" in registered_manifest else json.loads(manifest.read_bytes())
-            public_manifest = json.dumps({key: value for key, value in metadata.items() if key not in {"manifest_sha256", "fitted_reference_rows"}})
+            public_manifest = json.dumps({key: value for key, value in metadata.items() if key not in {"manifest_sha256", "fitted_reference_rows", "split_assignments"}})
         if kind == "manifest":
             if public_manifest is None:
                 return _target_intelligence_error("Requested public artifact file is unavailable.", 404, "public_artifact_file_unavailable")

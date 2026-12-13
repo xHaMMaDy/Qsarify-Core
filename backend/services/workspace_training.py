@@ -14,7 +14,7 @@ from typing import Any, Mapping
 
 import joblib
 import numpy as np
-from rdkit import Chem, DataStructs
+from rdkit import Chem, DataStructs, rdBase
 from rdkit.Chem import AllChem
 from rdkit.Chem.Scaffolds import MurckoScaffold
 from sklearn.ensemble import ExtraTreesClassifier, ExtraTreesRegressor, HistGradientBoostingClassifier, HistGradientBoostingRegressor, RandomForestClassifier, RandomForestRegressor
@@ -43,11 +43,49 @@ CURATION_POLICY = "qsarify-parent-v1"
 # The existing worker forwards feature_schema to the feature builder.
 WORKER_PARENT_POLICY_KEY = "prepared_parent_policy"
 FITTED_REFERENCE_VERSION = "workspace-fitted-reference-v2"
+SCAFFOLD_SPLIT_VERSION = "workspace-scaffold-split-v1"
+ACYCLIC_GROUP = "__acyclic__"
+TEST_GROUP_FRACTION = 0.2
 REFERENCE_FEATURE_LAYOUT = {
     "blocks": ["morgan_bits", "target_one_hot_if_pooled", "descriptors"],
     "fingerprint_encoding": "base64-rdkit-binary-text",
     "fingerprint_chirality": False,
 }
+
+
+def verified_workspace_scaffold(molecule: Chem.Mol, parent: str, supplied: Any = None) -> str:
+    """Derive the split group from the curated molecule and check any supplied key."""
+    try:
+        scaffold = MurckoScaffold.MurckoScaffoldSmiles(mol=molecule)
+        if not isinstance(scaffold, str) or (not scaffold and molecule.GetRingInfo().NumRings()):
+            raise ValueError("Missing scaffold for a ring system or invalid RDKit result")
+    except Exception as exc:
+        raise ValueError(f"Could not derive a Bemis–Murcko scaffold for curated parent {parent!r}") from exc
+    scaffold = scaffold or ACYCLIC_GROUP
+    if supplied not in (None, "") and supplied != scaffold:
+        raise ValueError(f"Scaffold mismatch for curated parent {parent!r}: expected {scaffold!r}, got {supplied!r}")
+    return scaffold
+
+
+def _source_smiles(row: Mapping[str, Any]) -> Any:
+    # Match the source precedence in activity and structural curation.
+    return row.get("original_smiles") or row.get("smiles") or row.get("canonical_smiles") or row.get("curated_smiles")
+
+
+def validate_workspace_source_scaffolds(records: list[Mapping[str, Any]]) -> None:
+    """Check source keys before duplicate reconciliation can discard a row's key."""
+    from .curation import curate_smiles
+
+    for index, row in enumerate(records, start=1):
+        supplied = row.get("scaffold")
+        if supplied in (None, ""):
+            continue
+        parent = curate_smiles(_source_smiles(row))
+        if parent is not None:
+            try:
+                verified_workspace_scaffold(Chem.MolFromSmiles(parent), parent, supplied)
+            except ValueError as exc:
+                raise ValueError(f"Record {index}: {exc}") from exc
 
 
 def _features(
@@ -61,9 +99,9 @@ def _features(
     scaffolds: list[str] = []
     targets: list[str] = []
     target_vocabulary = sorted({str(row.get("target_identity") or row.get("target_key") or "") for row in records if pooled})
-    for row in records:
+    for record_index, row in enumerate(records):
         # Durable jobs already curate these rows before reconciliation and fitting.
-        parent = row["curated_smiles"] if "curated_smiles" in row else curate_smiles(row.get("smiles"))
+        parent = row["curated_smiles"] if "curated_smiles" in row else curate_smiles(_source_smiles(row))
         mol = Chem.MolFromSmiles(parent) if isinstance(parent, str) and parent.strip() else None
         if mol is None or mol.GetNumAtoms() == 0:
             continue
@@ -71,6 +109,7 @@ def _features(
             atom.GetAtomicNum() not in ALLOWED_ATOMIC_NUMBERS for atom in mol.GetAtoms()
         ):
             continue
+        scaffold = verified_workspace_scaffold(mol, parent, row.get("scaffold"))
         if task_type == "regression":
             response = row.get("pIC50")
             if isinstance(response, bool):
@@ -95,14 +134,11 @@ def _features(
         rows.append(np.concatenate((fingerprint_values, remaining_values)))
         labels.append(label)
         if eligible_rows is not None:
-            eligible_rows.append({"curated_smiles": parent, "workspace_target_id": row.get("workspace_target_id")})
-        scaffold_value = row.get("scaffold")
-        if not scaffold_value:
-            try:
-                scaffold_value = MurckoScaffold.MurckoScaffoldSmiles(mol=mol) or "__acyclic__"
-            except Exception:
-                scaffold_value = "__invalid__"
-        scaffolds.append(str(scaffold_value))
+            eligible_rows.append({
+                "record_index": record_index, "curated_smiles": parent,
+                "workspace_target_id": row.get("workspace_target_id"),
+            })
+        scaffolds.append(scaffold)
         targets.append(str(row.get("target_identity") or row.get("target_key") or ""))
     if not rows:
         raise ValueError("No valid prepared records remain for training")
@@ -126,6 +162,7 @@ def _fitted_reference_rows(
         occurrences[digest] += 1
         references.append({
             "row_id": f"{digest}:{occurrences[digest]}",
+            "record_index": source["record_index"],
             "curated_smiles": parent,
             "target_identity": target,
             "workspace_target_id": source["workspace_target_id"],
@@ -134,6 +171,21 @@ def _fitted_reference_rows(
             "descriptors": X[index, -len(DESCRIPTOR_NAMES):].tolist(),
         })
     return references
+
+
+def _split_assignments(
+    eligible_rows: list[Mapping[str, Any]], group_numbers: np.ndarray, test_idx: np.ndarray, fitted_idx: np.ndarray,
+) -> list[dict[str, Any]]:
+    """Keep evaluation chemistry out of the ledger. Join by zero-based training input index."""
+    partitions = ["internal_validation"] * len(eligible_rows)
+    for index in test_idx:
+        partitions[index] = "test"
+    for index in fitted_idx:
+        partitions[index] = "fitted"
+    return [
+        {"record_index": row["record_index"], "scaffold_group": int(group), "partition": partition}
+        for row, group, partition in zip(eligible_rows, group_numbers, partitions, strict=True)
+    ]
 
 
 class WorkspaceReferenceUnavailable(ValueError):
@@ -407,17 +459,20 @@ def train_workspace_dataset(records: list[Mapping[str, Any]], *, task_type: str,
         records, pooled=pooled, task_type=task_type, eligible_rows=eligible_rows,
     )
     y = np.asarray(labels, dtype=float if task_type == "regression" else int)
-    if len(np.unique(groups)) < 2:
-        raise ValueError("At least two scaffold groups are required for scaffold-disjoint training")
+    unique_groups, group_numbers = np.unique(groups, return_inverse=True)
+    if len(unique_groups) < 2:
+        reason = "All acyclic parents share one group." if unique_groups[0] == ACYCLIC_GROUP else "Only one scaffold remains."
+        raise ValueError(f"At least two scaffold groups are required for scaffold-disjoint training. {reason}")
     train_idx = test_idx = None
     for seed in (13, 42, 77):
-        splitter = GroupShuffleSplit(n_splits=1, test_size=0.2, random_state=seed)
+        splitter = GroupShuffleSplit(n_splits=1, test_size=TEST_GROUP_FRACTION, random_state=seed)
         candidate_train, candidate_test = next(splitter.split(X, y, groups=groups))
         if task_type != "classification" or (len(np.unique(y[candidate_train])) >= 2 and len(np.unique(y[candidate_test])) >= 2):
             train_idx, test_idx = candidate_train, candidate_test
             break
     if train_idx is None or test_idx is None:
-        raise ValueError("No scaffold-disjoint split contains both classes")
+        raise ValueError("No scaffold-disjoint split contains both classes in both partitions "
+                         "for the attempted seeds (13, 42, 77)")
     training_targets = set(targets[train_idx])
     if "" in training_targets or (not pooled and len(training_targets) != 1):
         raise ValueError("Fitted Workspace rows must identify their target and separate models require exactly one target")
@@ -497,12 +552,28 @@ def train_workspace_dataset(records: list[Mapping[str, Any]], *, task_type: str,
             "target_vocabulary": target_vocabulary,
             "training_records": len(fitted_idx),
             "test_records": int(len(test_idx)),
-            "scaffold_count": int(len(np.unique(groups))),
+            "scaffold_count": len(unique_groups),
+            "scaffold_split": {
+                "schema_version": SCAFFOLD_SPLIT_VERSION,
+                "method": "GroupShuffleSplit",
+                "grouping": "RDKit Bemis-Murcko",
+                "rdkit_version": rdBase.rdkitVersion,
+                "acyclic_group": ACYCLIC_GROUP,
+                "group_encoding": "zero-based index in sorted unique scaffold keys",
+                "record_index": "zero-based position in training input before feature exclusions",
+                "test_group_fraction": TEST_GROUP_FRACTION,
+                "seed": seed,
+            },
             "fitted_reference": reference_summary,
         }
         manifest_path = artifact_path.with_suffix(artifact_path.suffix + ".manifest.json")
         temporary_manifest = manifest_path.with_suffix(manifest_path.suffix + ".tmp")
-        manifest_bytes = (json.dumps({**manifest, "fitted_reference_rows": reference_rows}, separators=(",", ":"), sort_keys=True) + "\n").encode("utf-8")
+        sidecar = {
+            **manifest,
+            "fitted_reference_rows": reference_rows,
+            "split_assignments": _split_assignments(eligible_rows, group_numbers, test_idx, fitted_idx),
+        }
+        manifest_bytes = (json.dumps(sidecar, separators=(",", ":"), sort_keys=True) + "\n").encode("utf-8")
         temporary_manifest.write_bytes(manifest_bytes)
         temporary_manifest.replace(manifest_path)
         results[name] = {
@@ -525,4 +596,4 @@ def train_workspace_dataset(records: list[Mapping[str, Any]], *, task_type: str,
     if not results:
         raise ValueError("No model candidates were trained")
     best = max(results, key=lambda key: results[key]["selection_score"])
-    return {"task_type": task_type, "architecture": architecture, "target_vocabulary": target_vocabulary, "train_records": int(len(train_idx)), "test_records": int(len(test_idx)), "scaffold_count": int(len(np.unique(groups))), "candidates": results, "best_model": best, "feature_schema": FEATURE_SCHEMA}
+    return {"task_type": task_type, "architecture": architecture, "target_vocabulary": target_vocabulary, "train_records": int(len(train_idx)), "test_records": int(len(test_idx)), "scaffold_count": len(unique_groups), "candidates": results, "best_model": best, "feature_schema": FEATURE_SCHEMA}

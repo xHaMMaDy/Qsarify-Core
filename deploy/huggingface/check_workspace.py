@@ -85,30 +85,41 @@ def check(production):
             for index, smiles in enumerate(("C1CCCCC1", "CC1CCCCC1", "c1ccccc1", "Cc1ccccc1",
                                             "C1COC1", "CC1COC1", "C1CC1", "CC1CC1", "CCO", "CCN"))
         ]
-        dataset = create("ti_training_datasets", workspace_id=workspace, workspace_target_id=target,
-                         status="ready_for_training", record_count=len(records), records=records, curated_records=records)
-        response = app("POST", base + "/training-runs", expected=(202,), payload={
-            "confirm_training": True, "dataset_ids": [dataset], "task_type": "classification",
-            "architecture": "separate_models", "model_names": ["random_forest"],
-        }).json()
-        run_id = response["run"]["id"]
-        run_endpoint = f"{base}/training-runs/{run_id}"
-        print("Authenticated Workspace created a durable queued training run.", flush=True)
-        if not production:
-            app("POST", run_endpoint + "/execute", expected=(202, 409))
-        deadline = monotonic() + 135
-        while monotonic() < deadline:
-            run = app("GET", run_endpoint).json()["run"]
-            if run["status"] in {"failed", "cancelled", "expired"}:
-                detail = str(run.get("last_error") or "")[:260]
-                if "https://" in detail:
-                    detail = detail.split("https://", 1)[0]
-                raise CheckFailure(f"Training {run['status']}: {detail}")
-            if run["status"] == "ready_for_review":
-                break
-            sleep(4)
-        else:
+        def train(rows, *, expect_conflict=False):
+            nonlocal run_id
+            dataset = create("ti_training_datasets", workspace_id=workspace, workspace_target_id=target,
+                             status="ready_for_training", record_count=len(rows), records=rows, curated_records=rows)
+            response = app("POST", base + "/training-runs", expected=(202,), payload={
+                "confirm_training": True, "dataset_ids": [dataset], "task_type": "classification",
+                "architecture": "separate_models", "model_names": ["random_forest"],
+            }).json()
+            run_id = response["run"]["id"]
+            run_endpoint = f"{base}/training-runs/{run_id}"
+            print("Authenticated Workspace created a durable queued training run.", flush=True)
+            if not production:
+                app("POST", run_endpoint + "/execute", expected=(202, 409))
+            deadline = monotonic() + 135
+            while monotonic() < deadline:
+                run = app("GET", run_endpoint).json()["run"]
+                if run["status"] == "failed" and expect_conflict:
+                    if "scaffold" not in str(run.get("last_error")).lower() or run.get("artifact_ids"):
+                        raise CheckFailure("Conflicting keys failed for an unrelated reason or exposed a model")
+                    print("Conflicting scaffold rejected before artifact registration.", flush=True)
+                    return run
+                if run["status"] in {"failed", "cancelled", "expired"}:
+                    detail = str(run.get("last_error") or "")[:260]
+                    if "https://" in detail:
+                        detail = detail.split("https://", 1)[0]
+                    raise CheckFailure(f"Training {run['status']}: {detail}")
+                if run["status"] == "ready_for_review":
+                    if expect_conflict:
+                        raise CheckFailure("Training accepted a conflicting scaffold")
+                    return run
+                sleep(4)
             raise CheckFailure("Training did not reach review state in 135 seconds")
+
+        train([{**records[0], "scaffold": "c1ccccc1"}, *records[1:]], expect_conflict=True)
+        run = train(records)
         artifact_id, = run["artifact_ids"]
         artifact = rest("GET", "ti_model_artifacts", params={
             "id": f"eq.{artifact_id}", "user_id": f"eq.{uid}",
@@ -140,6 +151,12 @@ def check(production):
         if hashlib.sha256(owner.content).hexdigest() != artifact["manifest"].get("manifest_sha256"):
             raise CheckFailure("Owner sidecar differs from the registered digest")
         fitted = [row["curated_smiles"] for row in manifest["fitted_reference_rows"]]
+        scaffolds = ["C1CCCCC1", "c1ccccc1", "C1COC1", "C1CC1", "__acyclic__"]
+        expected = {row["smiles"]: scaffolds[i // 2] for i, row in enumerate(records)}
+        if any(row["scaffold"] != expected[row["curated_smiles"]] for row in manifest["fitted_reference_rows"]):
+            raise CheckFailure("Stored scaffold does not match the curated parent")
+        if {expected[s] for s in fitted} & {expected[s] for s in set(expected) - set(fitted)}:
+            raise CheckFailure("Scaffold overlap between fitted and held-out rows")
         queries = [row["smiles"] for row in records]
         if (len(set(fitted)) != 8 or not set(fitted) < set(queries)
                 or manifest["fitted_reference"]["target_counts"] != {"synthetic-qa": 8}):

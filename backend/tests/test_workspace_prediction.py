@@ -16,12 +16,12 @@ from services.workspace_training import train_workspace_dataset
 
 
 def _records():
-    smiles = ["CCO", "CCN", "CCC", "CCCl", "CCBr", "C1CCCCC1", "c1ccccc1", "COC", "CNC", "CC(=O)O"]
+    smiles = ["CCO", "CCN", "C1CCCCC1", "CC1CCCCC1", "c1ccccc1", "Cc1ccccc1",
+              "C1CCCC1", "CC1CCCC1", "C1CC1", "CC1CC1"]
     return [
         {
             "smiles": value,
             "bioactivity_class": "Active" if index % 2 else "Inactive",
-            "scaffold": f"scaffold-{index}",
             "target_identity": "P12345",
         }
         for index, value in enumerate(smiles)

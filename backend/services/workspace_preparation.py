@@ -7,17 +7,10 @@ from typing import Any, Mapping
 
 from rdkit import Chem
 from rdkit.Chem import AllChem, Descriptors, Lipinski, Crippen, rdMolDescriptors
-from rdkit.Chem.Scaffolds import MurckoScaffold
 
 from services.activity_curation import LEGACY_ALIAS_COUNT, finite_pic50
 from services.dataset_curation import curate_dataset, regression_response_rows
-
-
-def _scaffold(molecule) -> str:
-    try:
-        return MurckoScaffold.MurckoScaffoldSmiles(mol=molecule) or "__acyclic__"
-    except Exception:
-        return "__invalid__"
+from services.workspace_training import validate_workspace_source_scaffolds, verified_workspace_scaffold
 
 
 def prepare_workspace_dataset(records: list[Mapping[str, Any]], *, task_type: str, pooled: bool = False) -> dict[str, Any]:
@@ -26,6 +19,7 @@ def prepare_workspace_dataset(records: list[Mapping[str, Any]], *, task_type: st
     if not records:
         raise ValueError("No curated records were supplied")
     input_count = len(records)
+    validate_workspace_source_scaffolds(records)
     records, activity_audit = curate_dataset(records)
     prepared = []
     label_counts = Counter()
@@ -47,6 +41,7 @@ def prepare_workspace_dataset(records: list[Mapping[str, Any]], *, task_type: st
             source_count = len(row.get("activity_measurements") or []) + len(row.get("activity_class_evidence") or [])
             excluded += source_count or 1
             continue
+        scaffold = verified_workspace_scaffold(molecule, smiles, row.get("scaffold"))
         fp = AllChem.GetMorganFingerprintAsBitVect(molecule, radius=3, nBits=2048)
         target_identity = str(row.get("target_identity") or row.get("target_key") or "")
         features = {
@@ -58,7 +53,7 @@ def prepare_workspace_dataset(records: list[Mapping[str, Any]], *, task_type: st
                 "NumHAcceptors": int(Lipinski.NumHAcceptors(molecule)),
                 "TPSA": float(rdMolDescriptors.CalcTPSA(molecule)),
             },
-            "scaffold": _scaffold(molecule),
+            "scaffold": scaffold,
             "target_identity": target_identity if pooled else None,
         }
         for response, source in responses:

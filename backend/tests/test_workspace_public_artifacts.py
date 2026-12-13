@@ -4,6 +4,7 @@ import uuid
 import zipfile
 
 import app as qsarify_app
+import pytest
 
 
 class FakeStore:
@@ -55,16 +56,44 @@ def test_public_artifact_route_requires_owner_enabled_policy(monkeypatch):
     assert response[0].get_json()["code"] == "public_artifact_not_found"
 
 
-def test_public_downloads_omit_fitted_records(monkeypatch, tmp_path):
+@pytest.mark.parametrize("registration", ["complete", "absent", "incomplete"])
+def test_public_downloads_omit_private_rows_and_split_assignments(monkeypatch, tmp_path, registration):
     deployment_id = str(uuid.uuid4())
     artifact = tmp_path / "fixture.joblib"
     artifact.write_bytes(b"public-fixture-model")
-    summary = {"model_sha256": "example-model-digest", "fitted_reference": {"target_counts": {"A": 1}}}
-    private_manifest = {**summary, "fitted_reference_rows": [{"curated_smiles": "CCO"}]}
+    assignments = [{"record_index": 0, "scaffold_group": 1, "partition": "fitted"}]
+    summary = {
+        "model_sha256": "example-model-digest",
+        "fitted_reference": {"target_counts": {"A": 1}},
+        "scaffold_split": {"seed": 13},
+        "public_note": "retain this metadata",
+    }
+    private_manifest = {
+        **summary,
+        "fitted_reference_rows": [{"curated_smiles": "CCO"}],
+        "split_assignments": assignments,
+        "manifest_sha256": "private-file-digest",
+    }
     artifact.with_suffix(".joblib.manifest.json").write_text(json.dumps(private_manifest), encoding="utf-8")
+    if registration == "complete":
+        registered_manifest = {
+            **summary,
+            "manifest_sha256": "private-file-digest",
+            "split_assignments": assignments,
+        }
+        expected_public = summary
+    elif registration == "absent":
+        registered_manifest = None
+        expected_public = {key: value for key, value in private_manifest.items() if key not in {"manifest_sha256", "fitted_reference_rows", "split_assignments"}}
+    else:
+        registered_manifest = {
+            "model_sha256": summary["model_sha256"],
+            "public_note": summary["public_note"],
+        }
+        expected_public = {key: value for key, value in private_manifest.items() if key not in {"manifest_sha256", "fitted_reference_rows", "split_assignments"}}
     store = FakeStore({
         "id": deployment_id, "artifact_id": str(uuid.uuid4()), "user_id": str(uuid.uuid4()),
-        "allow_public_download": True, "manifest": {**summary, "manifest_sha256": "private-file-digest"},
+        "allow_public_download": True, "manifest": registered_manifest,
     })
     monkeypatch.setenv("QSARIFY_PUBLIC_INTERNAL_TOKEN", "public-fixture-token")
     monkeypatch.setattr(qsarify_app, "_workspace_store", lambda: store)
@@ -74,11 +103,13 @@ def test_public_downloads_omit_fitted_records(monkeypatch, tmp_path):
     with qsarify_app.app.test_client() as client:
         response = client.get(endpoint + "&kind=manifest", headers=headers)
         assert response.status_code == 200
-        assert response.get_json() == summary
+        assert response.get_json() == expected_public
+        assert "split_assignments" not in response.get_json()
+        assert "fitted_reference_rows" not in response.get_json()
         response = client.get(endpoint + "&kind=bundle", headers=headers)
         assert response.status_code == 200
         with zipfile.ZipFile(io.BytesIO(response.data)) as bundle:
-            assert json.loads(bundle.read("fixture.joblib.manifest.json")) == summary
+            assert json.loads(bundle.read("fixture.joblib.manifest.json")) == expected_public
+            assert "split_assignments" not in json.loads(bundle.read("fixture.joblib.manifest.json"))
+            assert "fitted_reference_rows" not in json.loads(bundle.read("fixture.joblib.manifest.json"))
         response.close()
-        store.deployment.pop("manifest")
-        assert client.get(endpoint + "&kind=manifest", headers=headers).get_json() == summary

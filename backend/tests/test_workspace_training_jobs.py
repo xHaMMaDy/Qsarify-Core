@@ -1,9 +1,17 @@
+import json
 from pathlib import Path
 
 import pytest
 
 from services.workspace_training import load_workspace_fitted_references
 from services.workspace_training_jobs import TrainingCancelled, _check_cancel, _load_training_inputs, process_training_run
+
+
+def _records():
+    smiles = ["CCO", "CCN", "C1CCCCC1", "CC1CCCCC1", "c1ccccc1", "Cc1ccccc1",
+              "C1CCCC1", "CC1CCCC1", "C1CC1", "CC1CC1"]
+    return [{"smiles": value, "bioactivity_class": "Active" if index % 2 else "Inactive"}
+            for index, value in enumerate(smiles)]
 
 
 class FakeTrainingStore:
@@ -46,10 +54,7 @@ class FakeTrainingStore:
                 "id": self.run["dataset_ids"][0],
                 "workspace_target_id": "00000000-0000-0000-0000-000000000030",
                 "status": "ready_for_training",
-                "curated_records": [
-                    {"smiles": smiles, "bioactivity_class": "Active" if index % 2 else "Inactive", "scaffold": f"scaffold-{index}"}
-                    for index, smiles in enumerate(["CCO", "CCN", "CCC", "CCCl", "CCBr", "C1CCCCC1", "c1ccccc1", "COC", "CNC", "CC(=O)O"])
-                ],
+                "curated_records": _records(),
                 "records": [],
             }]
         if path == "ti_workspace_targets" and method == "GET":
@@ -90,11 +95,7 @@ class BothTrainingStore(FakeTrainingStore):
                 {"id": self.run["dataset_ids"][0], "workspace_target_id": "00000000-0000-0000-0000-000000000030", "status": "ready_for_training"},
                 {"id": self.run["dataset_ids"][1], "workspace_target_id": "00000000-0000-0000-0000-000000000031", "status": "ready_for_training"},
             ]
-            rows = []
-            for item in base:
-                records = [{"smiles": smiles, "bioactivity_class": "Active" if index % 2 else "Inactive", "scaffold": f"{item['workspace_target_id']}-{index}"} for index, smiles in enumerate(["CCO", "CCN", "CCC", "CCCl", "CCBr", "C1CCCCC1", "c1ccccc1", "COC", "CNC", "CC(=O)O"])]
-                rows.append({**item, "curated_records": records, "records": []})
-            return rows
+            return [{**item, "curated_records": _records(), "records": []} for item in base]
         if path == "ti_workspace_targets" and method == "GET":
             return [
                 {"id": "00000000-0000-0000-0000-000000000030", "target_key": "P12345", "target_snapshot": {"identifiers": {"uniprot": "P12345"}}},
@@ -148,6 +149,90 @@ def test_both_training_persists_parent_and_child_scope_results(monkeypatch, tmp_
     assert result["status"] == "ready_for_review"
     assert all(child["status"] == "completed" for child in store.children)
     assert {row["training_run_id"] for row in store.artifacts} == {child["id"] for child in store.children}
+
+
+@pytest.mark.parametrize("stored_field", ["records", "curated_records"])
+@pytest.mark.parametrize("task", ["classification", "regression"])
+def test_job_rejects_conflicting_scaffold_before_duplicate_reconciliation(monkeypatch, stored_field, task):
+    from services import workspace_training_jobs
+    from services.workspace_preparation import prepare_workspace_dataset
+
+    store = FakeTrainingStore()
+    store.run["task_type"] = task
+    dataset, = store.get_training_datasets_for_run(store.run["dataset_ids"], "", "")
+    # The second agreeing source would disappear when selecting the representative.
+    rows = [
+        {"smiles": "CCN", "scaffold": "__acyclic__", "standard_value": 100, "standard_relation": "="},
+        {"smiles": "CC[NH3+].[Cl-]", "scaffold": "y", "standard_value": 200, "standard_relation": "="},
+    ]
+    dataset[stored_field] = rows
+    monkeypatch.setattr(store, "get_training_datasets_for_run", lambda *_: [dataset])
+    monkeypatch.setattr(workspace_training_jobs, "train_workspace_dataset",
+                        lambda *args, **kwargs: pytest.fail("Conflicting scaffold reached fitting"))
+    error = "Record 2: Scaffold mismatch.*CCN.*__acyclic__.*'y'"
+    with pytest.raises(ValueError, match=error):
+        prepare_workspace_dataset(rows, task_type=task)
+    with pytest.raises(ValueError, match=f"Dataset {dataset['id']}: {error}"):
+        process_training_run(store.run["id"], store=store)
+    assert store.run["status"] == "failed"
+    assert "Scaffold mismatch" in store.run["last_error"]
+    assert store.artifacts == []
+
+
+@pytest.mark.parametrize("task", ["classification", "regression"])
+def test_job_sidecar_uses_curated_groups_for_pooled_targets_and_repeated_responses(monkeypatch, tmp_path, task):
+    from services.workspace_preparation import prepare_workspace_dataset
+
+    monkeypatch.setenv("QSARIFY_MODEL_ARTIFACT_ROOT", str(tmp_path))
+    pooled = task == "classification"
+    family = "logistic_regression" if pooled else "linear_regression"
+    store = BothTrainingStore() if pooled else FakeTrainingStore()
+    store.run.update(task_type=task, architecture="pooled_multitarget" if pooled else "separate_models",
+                     model_names=[family], execution_scope="single")
+    datasets = store.get_training_datasets_for_run(store.run["dataset_ids"], "", "")
+    if pooled:
+        for dataset, values in zip(datasets, [
+            [("CCO", 100), ("CCN", 20000), ("c1ccccc1", 20000), ("Cc1ccccc1", 100)],
+            [("OCC", 100), ("CC[NH3+].[Cl-]", 20000)],
+        ], strict=True):
+            dataset["records"] = [
+                {"smiles": smiles, "standard_value": value, "standard_relation": "=",
+                 "scaffold": "c1ccccc1" if "1" in smiles else "__acyclic__"}
+                for smiles, value in values
+            ]
+    else:
+        datasets[0]["curated_records"] = [
+            {"smiles": "CCN", "pIC50": 6, "scaffold": "__acyclic__"},
+            {"smiles": "CC[NH3+].[Cl-]", "pIC50": 5},
+            {"smiles": "c1ccccc1", "pIC50": 7},
+        ]
+    monkeypatch.setattr(store, "get_training_datasets_for_run", lambda *_: datasets)
+    inputs, _ = _load_training_inputs(store, store.run)
+    expected_parents = ["CCO", "CCN", "c1ccccc1", "Cc1ccccc1", "CCO", "CCN"] if pooled else ["CCN", "CCN", "c1ccccc1"]
+    assert [row["curated_smiles"] for row in inputs] == expected_parents
+    if not pooled:
+        assert [row["pIC50"] for row in inputs] == [6, 5, 7]
+    sources = [
+        {**row, "workspace_target_id": dataset["workspace_target_id"]}
+        for dataset in datasets for row in dataset["records"] or dataset["curated_records"]
+    ]
+    prepared = prepare_workspace_dataset(sources, task_type=task, pooled=pooled)
+    expected_groups = ["__acyclic__" if parent in ("CCN", "CCO") else "c1ccccc1" for parent in expected_parents]
+    assert [row["scaffold"] for row in prepared["prepared_records"]] == expected_groups
+    assert process_training_run(store.run["id"], store=store)["status"] == "ready_for_review"
+    artifact, = store.artifacts
+    assert "split_assignments" not in artifact["manifest"]
+    manifest = json.loads(Path(artifact["artifact_path"] + ".manifest.json").read_bytes())
+    assert manifest["scaffold_split"]["seed"] == 13
+    assignments = manifest["split_assignments"]
+    assert len(assignments) == len(inputs)
+    for i, group in enumerate(expected_groups):
+        assert assignments[i] == {"record_index": i, "scaffold_group": int(group != "__acyclic__"),
+                                  "partition": "fitted" if group == "__acyclic__" else "test"}
+    fitted = manifest["fitted_reference_rows"]
+    assert [row["curated_smiles"] for row in fitted] == (["CCO", "CCN"] * 2 if pooled else ["CCN"] * 2)
+    assert len({row["row_id"] for row in fitted}) == len(fitted)
+    assert {row["scaffold"] for row in fitted} == {"__acyclic__"}
 
 
 @pytest.mark.parametrize("task_type", ["classification", "regression"])

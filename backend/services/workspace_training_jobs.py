@@ -16,7 +16,7 @@ from typing import Any, Mapping
 from .activity_curation import LEGACY_ALIAS_COUNT, activity_measurements, endpoint_identity, has_activity, normalize_activity_records
 from .dataset_curation import curate_normalized_dataset, regression_response_rows
 from .target_intelligence_jobs import SupabaseWorkerStore
-from .workspace_training import MODEL_NAMES, train_workspace_dataset
+from .workspace_training import MODEL_NAMES, train_workspace_dataset, validate_workspace_source_scaffolds
 
 
 class TrainingCancelled(Exception):
@@ -87,7 +87,7 @@ def _load_training_inputs(
     source_rows: list[dict[str, Any]] = []
     response_endpoints: dict[str, set[str]] = {}
     classification = run.get("task_type") != "regression"
-    relevant_keys = ("curated_smiles", "smiles", "bioactivity_class", "pIC50", "scaffold")
+    relevant_keys = ("curated_smiles", "smiles", "bioactivity_class", "pIC50")
     aliases = 0
     for dataset in datasets:
         if dataset.get("status") != "ready_for_training":
@@ -100,6 +100,7 @@ def _load_training_inputs(
             records, converted = normalize_activity_records(
                 [record for record in stored_records if isinstance(record, Mapping)],
             )
+            validate_workspace_source_scaffolds(records)
         except ValueError as exc:
             raise ValueError(f"Dataset {dataset.get('id')}: {exc}") from None
         aliases += converted
