@@ -1,8 +1,10 @@
 "use client"
 
+import { fitOptions, describeFit } from "@/lib/modelbench-preprocessing"
+import { formatMetric, highestMetric, metricNotes, tuningFailureDetails } from "./metrics"
 import { computeErrorMessage, readComputeError } from "@/lib/compute-errors"
 
-import { useEffect, useRef, useCallback, useState } from "react"
+import { useEffect, useRef, useCallback, useMemo, useState } from "react"
 import { useModelBenchState } from "../../hooks/useModelBenchState"
 import { useClientLogger } from "../../hooks/useClientLogger"
 import { useKeyboardShortcuts } from "@/hooks/useKeyboardShortcuts"
@@ -20,6 +22,7 @@ import {
   Chart as ChartJS,
   CategoryScale,
   LinearScale,
+  BarController,
   BarElement,
   Title,
   Tooltip,
@@ -28,11 +31,13 @@ import {
   PointElement,
   LineElement,
   LineController,
+  ScatterController,
 } from "chart.js"
 
 ChartJS.register(
   CategoryScale,
   LinearScale,
+  BarController,
   BarElement,
   Title,
   Tooltip,
@@ -41,6 +46,7 @@ ChartJS.register(
   PointElement,
   LineElement,
   LineController,
+  ScatterController,
 )
 
 // Set Chart.js defaults
@@ -107,6 +113,95 @@ function WorkflowBreadcrumb({ currentStep }: { currentStep: 1 | 2 | 3 }) {
   )
 }
 
+type ImportanceResult = {
+  plots?: { fi?: unknown; feature_importance?: unknown }
+  feature_importance?: unknown
+}
+
+function featureImportances(value: unknown) {
+  if (!value || typeof value !== "object") return []
+
+  // Both the API and the legacy tuple index scores by transformed feature order.
+  let pairs: [unknown, unknown][]
+  if (Array.isArray(value) || ("features" in value && Array.isArray(value.features))) {
+    if (Array.isArray(value) && value.length !== 2) return []
+    const [names, scores] = Array.isArray(value)
+      ? value
+      : [value.features, "importances" in value ? value.importances : undefined]
+    if (!Array.isArray(names) || !Array.isArray(scores) || names.length !== scores.length) return []
+    pairs = names.map((name, i) => [name, scores[i]])
+  } else {
+    pairs = Object.entries(value)
+  }
+
+  const rows: { name: string; score: number }[] = []
+  for (const [name, score] of pairs) {
+    if (typeof name !== "string" || !name.trim() || typeof score !== "number" || !Number.isFinite(score)) return []
+    rows.push({ name, score })
+  }
+  return rows.sort((a, b) => b.score - a.score).slice(0, 20)
+}
+
+function FeatureImportanceChart({ id, result }: { id: string; result: ImportanceResult }) {
+  const canvas = useRef<HTMLCanvasElement>(null)
+  const value = result.plots?.fi ?? result.plots?.feature_importance ?? result.feature_importance
+  const rows = useMemo(() => featureImportances(value), [value])
+
+  useEffect(() => {
+    if (!canvas.current || !rows.length) return
+    const chart = new ChartJS(canvas.current, {
+      type: "bar",
+      data: {
+        labels: rows.map(row => row.name),
+        datasets: [{
+          label: "Model feature importance",
+          data: rows.map(row => row.score),
+          backgroundColor: "rgba(244, 63, 94, 0.8)",
+          borderRadius: 4,
+        }],
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        indexAxis: "y",
+        interaction: { intersect: false, mode: "index", axis: "y" },
+        plugins: {
+          legend: { display: false },
+          tooltip: {
+            callbacks: {
+              label: context => `Model feature importance: ${context.raw}`,
+            },
+          },
+        },
+        scales: {
+          x: {
+            beginAtZero: true,
+            title: { display: true, text: "Model feature importance" },
+          },
+          y: { ticks: { autoSkip: false }, grid: { display: false } },
+        },
+      },
+    })
+    return () => chart.destroy()
+  }, [rows])
+
+  if (!rows.length) return null
+  return (
+    <div className="min-w-0">
+      <div className="flex items-center gap-3 mb-4">
+        <div className="w-3 h-3 bg-primary rounded-full"></div>
+        <h5 className="text-lg font-semibold text-foreground/90 tracking-wide">Model feature importances</h5>
+        <div className="flex-1 h-px bg-border"></div>
+      </div>
+      <div className="bg-card p-6 rounded-2xl border border-border/50 shadow-xl">
+        <div className="relative" style={{ height: Math.max(320, rows.length * 24 + 60) }}>
+          <canvas id={id} ref={canvas} role="img" aria-label="Model feature importances in descending order" />
+        </div>
+      </div>
+    </div>
+  )
+}
+
 export default function ModelBenchPage() {
   // Use centralized state management
   const {
@@ -141,8 +236,6 @@ export default function ModelBenchPage() {
     trainingTaskId,
     trainingResults,
     activeReportTab,
-    isTuning,
-    tuningTaskId,
     tuningResults,
     downloadingTunedModel,
     downloadingTuningReport,
@@ -156,6 +249,8 @@ export default function ModelBenchPage() {
     changelogContent,
     
     // Actions
+    invalidateDataset,
+    trackDataset,
     updateState,
     updateMultipleState,
     enableTab,
@@ -442,6 +537,7 @@ export default function ModelBenchPage() {
       timestamp: new Date().toISOString()
     })
 
+    invalidateDataset()
     updateState('isUploading', true)
     const formData = new FormData()
     selectedFiles.forEach((file) => formData.append("files", file))
@@ -492,13 +588,13 @@ export default function ModelBenchPage() {
       use_fingerprints: useFingerprints,
       fingerprints: {
         type: fpType,
-        radius: fpRadius,
+        ...(fpType === "Topological" ? {} : { radius: fpRadius }),
         nbits: fpNbits,
       },
       use_physchem: usePhyschem,
       physchem: {
         descriptors: selectedDescriptors,
-        missing_strategy: missingStrategy,
+        ...(usePhyschem ? { missing_strategy: missingStrategy } : {}),
       },
       use_resampling: useResampling,
     }
@@ -512,6 +608,8 @@ export default function ModelBenchPage() {
       timestamp: new Date().toISOString()
     })
 
+    invalidateDataset()
+    const current = trackDataset()
     updateState('isProcessing', true)
 
     try {
@@ -521,6 +619,15 @@ export default function ModelBenchPage() {
         body: JSON.stringify(params),
       })
 
+      if (!current()) return
+      const confirmed = data.summary?.preprocessing
+      if (!fitOptions(data.data_id, confirmed, testSize) ||
+          confirmed.descriptors_enabled !== usePhyschem ||
+          confirmed.missing_strategy !== (usePhyschem ? missingStrategy : "mean") ||
+          confirmed.use_resampling !== useResampling) {
+        showErrorModal("Processing incomplete", "The server did not confirm the preprocessing settings. Process the data again.")
+        return
+      }
       logger.logUserAction({
         action: 'data_processing_success',
         details: { 
@@ -530,8 +637,7 @@ export default function ModelBenchPage() {
         timestamp: new Date().toISOString()
       })
 
-      updateState('processSummary', data.summary)
-      updateState('dataId', data.data_id) // Store the data_id from response
+      updateMultipleState({ processSummary: data.summary, dataId: data.data_id })
       showToast(data.message, "success")
       enableTab(3)
     } catch (error) {
@@ -549,8 +655,15 @@ export default function ModelBenchPage() {
     }
   }
 
+  const fit = fitOptions(dataId, processSummary?.preprocessing, testSize)
+
   // Model training
   const runTraining = async () => {
+    if (!fit) {
+      showToast("Process the data with your current feature settings first.", "warning")
+      return
+    }
+    const current = trackDataset()
     const selectedModelNames = Object.keys(modelConfigs).filter((name) => modelConfigs[name].selected)
     if (selectedModelNames.length === 0) {
       showToast("Please select at least one model", "error")
@@ -579,8 +692,7 @@ export default function ModelBenchPage() {
     const params = {
       model_names: selectedModelNames,
       hyperparameters: Object.fromEntries(selectedModelNames.map((name) => [name, modelConfigs[name].hyperparameters])),
-      test_size: testSize,
-      data_id: dataId, // Include data_id in training request
+      ...fit,
     }
 
     try {
@@ -596,12 +708,14 @@ export default function ModelBenchPage() {
         timestamp: new Date().toISOString()
       })
 
+      if (!current()) return
       updateState('trainingTaskId', data.task_id)
       
       // Check if task failed immediately (e.g., executor submission failure)
       setTimeout(async () => {
         try {
           const initialStatus = await apiCall(`/api/training/task-status/${data.task_id}`, { isPolling: true })
+          if (!current()) return
           if (initialStatus.status === "error") {
             const errorMessage = initialStatus.error || "Training failed to start"
             
@@ -626,7 +740,7 @@ export default function ModelBenchPage() {
         }
         
         // Start normal polling if no immediate error
-        pollTrainingStatus(data.task_id)
+        if (current()) pollTrainingStatus(data.task_id, current)
       }, 500) // Check after 500ms to catch immediate failures
       
     } catch (error) {
@@ -636,15 +750,17 @@ export default function ModelBenchPage() {
         details: { error: String(error), selectedModels: selectedModelNames },
         timestamp: new Date().toISOString()
       })
+      if (!current()) return
       updateState('isTraining', false)
     }
   }
 
   // Poll training status
-  const pollTrainingStatus = async (taskId: string) => {
+  const pollTrainingStatus = async (taskId: string, current: () => boolean) => {
     const poll = async () => {
       try {
         const result = await apiCall(`/api/training/task-status/${taskId}`, { isPolling: true })
+        if (!current()) return
 
         if (result.status === "complete") {
           logger.logUserAction({
@@ -658,7 +774,9 @@ export default function ModelBenchPage() {
           updateState('trainingTaskId', null)
           enableTab(4)
           switchTab(4)
-          showToast("Training completed successfully!", "success")
+          const failures = Object.keys(result.failed_candidates ?? {})
+          if (failures.length) showToast("Training failed for " + failures.join(", ") + ". Only successful models are shown.", "warning")
+          else showToast("Training completed successfully!", "success")
           
           // Update session data for PDF downloads
           try {
@@ -721,6 +839,7 @@ export default function ModelBenchPage() {
           setTimeout(poll, 2000)
         }
       } catch (error) {
+        if (!current()) return
         console.error("Polling error:", error)
         logger.logUserAction({
           action: 'training_polling_error',
@@ -735,134 +854,13 @@ export default function ModelBenchPage() {
     poll()
   }
 
-  // Model tuning
-  const runTuning = async () => {
-    const selectedModelNames = Object.keys(modelConfigs).filter((name) => modelConfigs[name].selected)
-    if (selectedModelNames.length === 0) {
-      showToast("Please select at least one model", "error")
-      return
-    }
-
-    updateState('isTuning', true)
-
-    const params = {
-      model_names: selectedModelNames,
-      test_size: testSize,
-    }
-
-    try {
-      const data = await apiCall("/api/training/tune-hyperparameters", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(params),
-      })
-
-      updateState('tuningTaskId', data.task_id)
-      
-      // Check if task failed immediately (e.g., executor submission failure)
-      setTimeout(async () => {
-        try {
-          const initialStatus = await apiCall(`/api/training/task-status/${data.task_id}`, { isPolling: true })
-          if (initialStatus.status === "error") {
-            const errorMessage = initialStatus.error || "Tuning failed to start"
-            showErrorModal("Tuning Startup Error", errorMessage)
-            updateState('isTuning', false)
-            updateState('tuningTaskId', null)
-            return
-          }
-        } catch (error) {
-          console.error("Failed to check initial task status:", error)
-        }
-        
-        // Start normal polling if no immediate error
-        pollTuningStatus(data.task_id)
-      }, 500) // Check after 500ms to catch immediate failures
-      
-    } catch (error) {
-      // Error already handled by apiCall
-      updateState('isTuning', false)
-    }
-  }
-
-  // Poll tuning status
-  const pollTuningStatus = async (taskId: string) => {
-    const poll = async () => {
-      try {
-        const result = await apiCall(`/api/training/task-status/${taskId}`, { isPolling: true })
-
-        if (result.status === "complete") {
-          // Store tuning results properly - result.result contains single model data
-          if (result.result && typeof result.result === 'object') {
-            const modelName = result.result.model_name
-            if (modelName) {
-              // Transform Flask backend structure to frontend expected structure
-          const transformedResult = {
-            ...result.result,
-            confusion_matrix: result.result.plots?.cm || null,
-            roc_data: result.result.plots?.roc || null,
-            feature_importance: result.result.plots?.fi || null
-          }
-          // Wrap single model result in proper structure
-          updateState('tuningResults', { ...tuningResults, [modelName]: transformedResult })
-          updateState('activeTuningTab', modelName)
-            } else {
-              // Fallback: assume result.result is already properly structured
-              updateState('tuningResults', { ...tuningResults, ...result.result })
-              const firstModel = Object.keys(result.result)[0]
-              if (firstModel) {
-                updateState('activeTuningTab', firstModel)
-              }
-            }
-          }
-          updateState('isTuning', false)
-          updateState('tuningTaskId', null)
-          enableTab(5)
-          switchTab(5)
-          showToast("Tuning completed successfully!", "success")
-          
-          // Update session data for PDF downloads
-          try {
-            await apiCall("/api/training/update-session-data", {
-              method: "POST",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({ type: 'tuning', task_id: taskId })
-            })
-          } catch (error) {
-            console.error('Failed to update session data:', error)
-          }
-        } else if (result.status === "error") {
-          const errorMessage = result.error || "Tuning failed. Review selected models and hyperparameter ranges, then retry."
-          showErrorModal("Tuning Error", errorMessage)
-          updateState('isTuning', false)
-          updateState('tuningTaskId', null)
-        } else if (result.status === "not_found") {
-          // Task not found on server (likely due to server restart)
-          updateState('isTuning', false)
-          updateState('tuningTaskId', null)
-          showToast("Tuning task was reset. Please start tuning again.", "warning")
-        } else if (result.status === "pending" || result.status === "running") {
-          // Show progress if available
-          if (result.progress) {
-          }
-          // Continue polling
-          setTimeout(poll, 2000)
-        } else {
-          // Unknown status, continue polling but log it
-          console.warn(`Unknown task status: ${result.status}`)
-          setTimeout(poll, 2000)
-        }
-      } catch (error) {
-        console.error("Tuning polling error:", error)
-        showErrorModal("Tuning Status Error", `Unable to refresh tuning status. Check network/API health, then retry tuning. Details: ${String(error)}`)
-        updateState('isTuning', false)
-        updateState('tuningTaskId', null)
-      }
-    }
-    poll()
-  }
-
   // Handle individual model tuning
   const handleStartTuning = async (modelName: string) => {
+    if (!fit) {
+      showToast("Process the data again before tuning.", "warning")
+      return
+    }
+    const current = trackDataset()
     // Log tuning start
     logger.logTuningStep({
       step: 'tuning_start',
@@ -885,7 +883,7 @@ export default function ModelBenchPage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ 
           model_names: [modelName],
-          test_size: testSize,
+          ...fit,
         }),
       })
 
@@ -896,8 +894,9 @@ export default function ModelBenchPage() {
         timestamp: new Date().toISOString()
       })
 
+      if (!current()) return
       showToast(`Hyperparameter tuning started for ${modelName}`, "info")
-      pollIndividualTuningStatus(data.task_id, modelName)
+      pollIndividualTuningStatus(data.task_id, modelName, current)
     } catch (error) {
       logger.logTuningStep({
         step: 'tuning_error',
@@ -906,15 +905,17 @@ export default function ModelBenchPage() {
         timestamp: new Date().toISOString()
       })
       
+      if (!current()) return
       updateTuningStatus(modelName, 'error')
     }
   }
 
   // Poll individual model tuning status
-  const pollIndividualTuningStatus = async (taskId: string, modelName: string) => {
+  const pollIndividualTuningStatus = async (taskId: string, modelName: string, current: () => boolean) => {
     const poll = async () => {
       try {
         const result = await apiCall(`/api/training/task-status/${taskId}`, { isPolling: true })
+        if (!current()) return
 
         if (result.status === "complete") {
           updateTuningStatus(modelName, 'completed')
@@ -924,7 +925,6 @@ export default function ModelBenchPage() {
             ...result.result,
             confusion_matrix: result.result.plots?.cm || null,
             roc_data: result.result.plots?.roc || null,
-            feature_importance: result.result.plots?.fi || null
           }
           // Update tuning results using functional update to avoid stale closure
           updateState('tuningResults', (prevResults: any) => ({ ...prevResults, [modelName]: transformedResult }))
@@ -945,7 +945,8 @@ export default function ModelBenchPage() {
           }
         } else if (result.status === "error") {
           updateTuningStatus(modelName, 'error')
-          showErrorModal("Tuning Error", `Tuning failed for ${modelName}: ${result.error}`)
+          const details = tuningFailureDetails(result.failed_candidates)
+          showErrorModal("Tuning Error", [`Tuning failed for ${modelName}: ${result.error}`, details].filter(Boolean).join(" "))
         } else if (result.status === "not_found") {
           updateTuningStatus(modelName, 'error')
           showToast(`Tuning task for ${modelName} was reset. Please start tuning again.`, "warning")
@@ -954,6 +955,7 @@ export default function ModelBenchPage() {
           setTimeout(poll, 2000)
         }
       } catch (error) {
+        if (!current()) return
         updateTuningStatus(modelName, 'error')
         showErrorModal("Polling Error", computeErrorMessage(error, `Failed to check tuning status for ${modelName}.`))
       }
@@ -1075,10 +1077,10 @@ export default function ModelBenchPage() {
     
     const totalSamples = tn + fp + fn + tp
     const accuracy = ((tn + tp) / totalSamples * 100).toFixed(1)
-    const precision = tp / (tp + fp) || 0
-    const recall = tp / (tp + fn) || 0
-    const specificity = tn / (tn + fp) || 0
-    const f1Score = 2 * (precision * recall) / (precision + recall) || 0
+    const precision = formatMetric(tp / (tp + fp), true)
+    const recall = formatMetric(tp / (tp + fn), true)
+    const specificity = formatMetric(tn / (tn + fp), true)
+    const f1Score = formatMetric(2 * tp / (2 * tp + fp + fn), true)
     
     // Create heatmap-style visualization using matrix layout
     const heatmapData = [
@@ -1137,10 +1139,10 @@ export default function ModelBenchPage() {
                   point.label,
                   `Count: ${point.v} (${(point.v/totalSamples*100).toFixed(1)}%)`,
                   '',
-                  `Precision: ${(precision*100).toFixed(1)}%`,
-                  `Recall (Sensitivity): ${(recall*100).toFixed(1)}%`,
-                  `Specificity: ${(specificity*100).toFixed(1)}%`,
-                  `F1-Score: ${(f1Score*100).toFixed(1)}%`
+                  `Precision: ${precision}`,
+                  `Recall (Sensitivity): ${recall}`,
+                  `Specificity: ${specificity}`,
+                  `F1-Score: ${f1Score}`
                 ]
               }
             }
@@ -1199,19 +1201,19 @@ export default function ModelBenchPage() {
         <div class="mt-4 grid grid-cols-2 md:grid-cols-4 gap-3 text-sm">
           <div class="bg-secondary/50 p-3 rounded-lg border border-border">
             <div class="text-muted-foreground text-xs uppercase tracking-wide">Precision</div>
-            <div class="text-foreground font-semibold text-lg">${(precision*100).toFixed(1)}%</div>
+            <div class="text-foreground font-semibold text-lg">${precision}</div>
           </div>
           <div class="bg-secondary/50 p-3 rounded-lg border border-border">
             <div class="text-muted-foreground text-xs uppercase tracking-wide">Recall</div>
-            <div class="text-foreground font-semibold text-lg">${(recall*100).toFixed(1)}%</div>
+            <div class="text-foreground font-semibold text-lg">${recall}</div>
           </div>
           <div class="bg-secondary/50 p-3 rounded-lg border border-border">
             <div class="text-muted-foreground text-xs uppercase tracking-wide">Specificity</div>
-            <div class="text-foreground font-semibold text-lg">${(specificity*100).toFixed(1)}%</div>
+            <div class="text-foreground font-semibold text-lg">${specificity}</div>
           </div>
           <div class="bg-secondary/50 p-3 rounded-lg border border-border">
             <div class="text-muted-foreground text-xs uppercase tracking-wide">F1-Score</div>
-            <div class="text-foreground font-semibold text-lg">${(f1Score*100).toFixed(1)}%</div>
+            <div class="text-foreground font-semibold text-lg">${f1Score}</div>
           </div>
         </div>
       `
@@ -1407,250 +1409,6 @@ export default function ModelBenchPage() {
                 weight: 500
               },
               stepSize: 0.2
-            }
-          }
-        }
-      }
-    })
-  }
-  
-  const renderFeatureImportanceChart = (canvasId: string, fiData: { features: string[], importances: number[] }) => {
-    const canvas = document.getElementById(canvasId) as HTMLCanvasElement
-    if (!canvas) {
-      console.error('FI Canvas element not found:', canvasId)
-      return
-    }
-    
-    const ctx = canvas.getContext('2d')
-    if (!ctx) {
-      console.error('FI Canvas context not available for:', canvasId)
-      return
-    }
-    
-    // Destroy existing chart if it exists
-    const existingChart = ChartJS.getChart(canvas)
-    if (existingChart) {
-      existingChart.destroy()
-    }
-    
-    // Sort features by importance (descending) and take top 20 for comprehensive view
-    const sortedData = fiData.features.map((feature, index) => ({
-      feature,
-      importance: fiData.importances[index]
-    })).sort((a, b) => b.importance - a.importance).slice(0, 20)
-    
-    const sortedFeatures = sortedData.map(d => d.feature)
-    const sortedImportances = sortedData.map(d => d.importance)
-    
-    // Enhanced SHAP-inspired color scheme with statistical significance indicators
-    const maxImportance = Math.max(...sortedImportances)
-    const minImportance = Math.min(...sortedImportances)
-    const meanImportance = sortedImportances.reduce((a, b) => a + b, 0) / sortedImportances.length
-    const stdImportance = Math.sqrt(sortedImportances.reduce((sq, n) => sq + Math.pow(n - meanImportance, 2), 0) / sortedImportances.length)
-    
-    // Create SHAP-inspired gradient colors with statistical significance
-    const backgroundColors = sortedImportances.map((importance, index) => {
-      const intensity = (importance - minImportance) / (maxImportance - minImportance)
-      const isHighlySignificant = importance > meanImportance + 2 * stdImportance
-      const isSignificant = importance > meanImportance + stdImportance
-      
-      if (isHighlySignificant) {
-        // Very high importance - deep red/orange gradient
-        return `rgba(239, 68, 68, ${0.7 + intensity * 0.3})`
-      } else if (isSignificant) {
-        // High importance - orange gradient  
-        return `rgba(251, 146, 60, ${0.6 + intensity * 0.3})`
-      } else if (importance > meanImportance) {
-        // Above average - blue gradient
-        return `rgba(220, 38, 38, ${0.5 + intensity * 0.3})`
-      } else {
-        // Below average - muted blue
-        return `rgba(148, 163, 184, ${0.4 + intensity * 0.2})`
-      }
-    })
-    
-    const borderColors = sortedImportances.map((importance, index) => {
-      const intensity = (importance - minImportance) / (maxImportance - minImportance)
-      const isHighlySignificant = importance > meanImportance + 2 * stdImportance
-      const isSignificant = importance > meanImportance + stdImportance
-      
-      if (isHighlySignificant) {
-        return `rgba(220, 38, 38, ${0.8 + intensity * 0.2})`
-      } else if (isSignificant) {
-        return `rgba(234, 88, 12, ${0.8 + intensity * 0.2})`
-      } else if (importance > meanImportance) {
-        return `rgba(37, 99, 235, ${0.8 + intensity * 0.2})`
-      } else {
-        return `rgba(100, 116, 139, ${0.6 + intensity * 0.2})`
-      }
-    })
-    
-    new ChartJS(ctx, {
-      type: 'bar',
-      data: {
-        labels: sortedFeatures,
-        datasets: [{
-          label: 'Feature Importance Score',
-          data: sortedImportances,
-          backgroundColor: backgroundColors,
-          borderColor: borderColors,
-          borderWidth: 2,
-          borderRadius: 6,
-          borderSkipped: false,
-        }]
-      },
-      options: {
-        responsive: true,
-        maintainAspectRatio: false,
-        indexAxis: 'y',
-        animation: {
-          duration: 1400,
-          easing: 'easeOutQuart'
-        },
-        interaction: {
-          intersect: false,
-          mode: 'index'
-        },
-        plugins: {
-          title: {
-            display: true,
-            text: 'SHAP-Inspired Feature Importance Analysis',
-            color: '#f3f4f6',
-            font: {
-              size: 18,
-              weight: 'bold'
-            },
-            padding: {
-              top: 15,
-              bottom: 25
-            }
-          },
-          legend: { 
-            display: true,
-            position: 'top',
-            labels: {
-              color: '#f3f4f6',
-              usePointStyle: true,
-              pointStyle: 'rectRounded',
-              padding: 20,
-              font: {
-                size: 13,
-                weight: 600
-              }
-            }
-          },
-          tooltip: {
-            backgroundColor: 'rgba(15, 23, 42, 0.95)',
-            titleColor: '#f1f5f9',
-            bodyColor: '#e2e8f0',
-            borderColor: 'rgba(148, 163, 184, 0.3)',
-            borderWidth: 1,
-            cornerRadius: 12,
-            displayColors: true,
-            padding: 12,
-            titleFont: {
-              size: 14,
-              weight: 'bold'
-            },
-            bodyFont: {
-              size: 12
-            },
-            callbacks: {
-              title: (context) => {
-                return `Feature: ${context[0].label}`
-              },
-              label: (context) => {
-                const importance = Number(context.parsed.x ?? 0)
-                const rank = context.dataIndex + 1
-                const totalImportance = sortedImportances.reduce((sum, val) => sum + val, 0)
-                const relativeImportance = ((importance / totalImportance) * 100).toFixed(1)
-                const isHighlySignificant = importance > meanImportance + 2 * stdImportance
-                const isSignificant = importance > meanImportance + stdImportance
-                
-                let significance = 'Low Significance'
-                if (isHighlySignificant) {
-                  significance = 'Very High Significance'
-                } else if (isSignificant) {
-                  significance = 'High Significance'
-                } else if (importance > meanImportance) {
-                  significance = 'Above Average'
-                }
-                
-                const zScore = ((importance - meanImportance) / stdImportance).toFixed(2)
-                
-                return [
-                  `Importance: ${importance.toFixed(4)}`,
-                  `Relative: ${relativeImportance}%`,
-                  `Rank: #${rank} of ${sortedImportances.length}`,
-                  `Z-Score: ${zScore}`,
-                  significance
-                ]
-              },
-              afterLabel: (context) => {
-                const importance = Number(context.parsed.x ?? 0)
-                if (importance > meanImportance + 2 * stdImportance) {
-                  return 'Critical feature for model predictions'
-                } else if (importance > meanImportance + stdImportance) {
-                  return 'Important feature for model performance'
-                } else if (importance > meanImportance) {
-                  return 'Contributes positively to model'
-                } else {
-                  return 'Minor contribution to model'
-                }
-              }
-            }
-          }
-        },
-        scales: {
-          x: {
-            grid: { 
-              color: 'rgba(255,255,255,0.1)',
-              lineWidth: 1
-            },
-            ticks: { 
-              color: '#f3f4f6',
-              font: {
-                size: 12,
-                weight: 500
-              }
-            },
-            title: {
-              display: true,
-              text: 'Importance Score',
-              color: '#f3f4f6',
-              font: {
-                size: 14,
-                weight: 'bold'
-              },
-              padding: 20
-            }
-          },
-          y: {
-            grid: { 
-              color: 'rgba(255,255,255,0.1)',
-              lineWidth: 1
-            },
-            ticks: { 
-              color: '#f3f4f6',
-              font: {
-                size: 11,
-                weight: 500
-              },
-              maxTicksLimit: 20,
-              callback: function(value, index) {
-                const label = this.getLabelForValue(value as number)
-                return label.length > 22 ? label.substring(0, 19) + '...' : label
-              }
-            },
-            title: {
-              display: true,
-              text: 'Features (Top 20 with Statistical Significance)',
-              color: '#f3f4f6',
-              font: {
-                size: 14,
-                weight: 'bold'
-              },
-              padding: 20
             }
           }
         }
@@ -1898,7 +1656,7 @@ export default function ModelBenchPage() {
         hyperparameters: {},
         modelConfigs: {},
       })
-      setStatus(computeErrorMessage(error, "Could not reach the ModelBench model catalog."), "red")
+      setStatus(`Model catalog unavailable. ${computeErrorMessage(error, "Please try again.")}`, "red")
     }
   }, [setStatus, updateMultipleState, updateState])
 
@@ -1924,9 +1682,9 @@ export default function ModelBenchPage() {
       const result = trainingResults[activeReportTab]
       
       // Render confusion matrix
-      if ('confusion_matrix' in result) {
+      if (result.plots?.cm) {
         setTimeout(() => {
-          renderConfusionMatrixChart(`cm-chart-${activeReportTab}`, result.confusion_matrix as number[][])
+          renderConfusionMatrixChart(`cm-chart-${activeReportTab}`, result.plots.cm as number[][])
         }, 100)
       }
       
@@ -1935,13 +1693,6 @@ export default function ModelBenchPage() {
         const modelColor = getModelColor(activeReportTab, trainingResults)
         setTimeout(() => {
           renderRocChart(`roc-chart-${activeReportTab}`, result.plots.roc as { fpr: number[]; tpr: number[]; auc: number }, activeReportTab, modelColor)
-        }, 100)
-      }
-      
-      // Render feature importance
-      if ('feature_importance' in result) {
-        setTimeout(() => {
-          renderFeatureImportanceChart(`fi-chart-${activeReportTab}`, result.feature_importance as { features: string[]; importances: number[] })
         }, 100)
       }
     }
@@ -1970,36 +1721,6 @@ export default function ModelBenchPage() {
         setTimeout(() => {
           renderRocChart(`tuned-roc-chart-${currentTab}`, result.roc_data, `${currentTab} (Tuned)`, modelColor)
         }, 200)
-      }
-      
-      // Render feature importance for tuned model- handle both object and array formats
-      if (result.feature_importance) {
-        const canvasId = `tuned-fi-chart-${currentTab}`
-        const canvas = document.getElementById(canvasId)
-        setTimeout(() => {
-          let fiData
-          if (Array.isArray(result.feature_importance)) {
-            // If it's an array, assume it's [features, importances]
-            fiData = {
-              features: result.feature_importance[0] || [],
-              importances: result.feature_importance[1] || []
-            }
-          } else if (typeof result.feature_importance === 'object') {
-            // If it's an object, convert to the expected format
-            const entries = Object.entries(result.feature_importance)
-              .sort(([,a], [,b]) => (b as number) - (a as number))
-              .slice(0, 15) // Top 15 features
-            fiData = {
-              features: entries.map(([feature]) => feature),
-              importances: entries.map(([, importance]) => importance as number)
-            }
-          } else {
-            console.warn('Unexpected feature importance format:', result.feature_importance)
-            return
-          }
-          
-          renderFeatureImportanceChart(canvasId, fiData)
-        }, 300)
       }
     }
   }, [tuningResults, activeTuningTab, getModelColor])
@@ -2633,18 +2354,20 @@ export default function ModelBenchPage() {
                               </select>
                             </div>
                             <div className="grid grid-cols-2 gap-4">
-                              <div>
-                                <label htmlFor="fp-radius" className="block text-sm font-medium">
-                                  Radius / Max Path
-                                </label>
-                                <input
-                                  type="number"
-                                  id="fp-radius"
-                                  value={fpRadius}
-                                  onChange={(e) => updateState('fpRadius', Number(e.target.value))}
-                                  className="w-full rounded-lg p-2 mt-1 bg-card/80 border border-border text-foreground"
-                                />
-                              </div>
+                              {fpType !== "Topological" && (
+                                <div>
+                                  <label htmlFor="fp-radius" className="block text-sm font-medium">
+                                    {fpType === "RDKit" ? "Max Path" : "Radius"}
+                                  </label>
+                                  <input
+                                    type="number"
+                                    id="fp-radius"
+                                    value={fpRadius}
+                                    onChange={(e) => updateState('fpRadius', Number(e.target.value))}
+                                    className="w-full rounded-lg p-2 mt-1 bg-card/80 border border-border text-foreground"
+                                  />
+                                </div>
+                              )}
                               <div>
                                 <label htmlFor="fp-nbits" className="block text-sm font-medium">
                                   nBits
@@ -2759,8 +2482,8 @@ export default function ModelBenchPage() {
                       <span className="font-semibold text-lg">Handle Class Imbalance (SMOTE-Tomek)</span>
                     </label>
                     <p className="text-sm text-muted-foreground mt-2 pl-7">
-                      Uses a combination of over-sampling (SMOTE) and under-sampling (Tomek Links) to balance the
-                      dataset. Recommended for imbalanced classes.
+                      SMOTE generates minority examples and Tomek cleaning removes close pairs from different classes.
+                      Only training rows are resampled, separately in each tuning fold.
                     </p>
                   </div>
                 </div>
@@ -2776,7 +2499,7 @@ export default function ModelBenchPage() {
                   <div className="text-center">
                     <button
                       onClick={runProcessing}
-                      disabled={isProcessing}
+                      disabled={isProcessing || isUploading}
                       className="w-full max-w-xs mx-auto bg-primary text-foreground font-bold py-3 px-6 rounded-xl flex items-center justify-center transition-all duration-300 shadow-lg hover:shadow-xl border border-primary/30"
                     >
                       <span>⚙️ Process Data</span>
@@ -2797,9 +2520,19 @@ export default function ModelBenchPage() {
                       </div>
                     </div>
                     <p className="text-foreground/80 mb-4">
-                      Final feature matrix shape: {processSummary.processed_shape?.[0]} rows, {processSummary.processed_shape?.[1]} features
+                      Processed inputs include {processSummary.processed_shape?.[0]} rows and {processSummary.processed_shape?.[1]} columns.
                     </p>
                     
+                    <p role="status" className="text-sm mb-4">
+                      {processSummary.preprocessing.descriptors_enabled
+                        ? `Missing values will use the ${processSummary.preprocessing.missing_strategy} strategy.`
+                        : "Descriptors are off. Numeric features use the default mean imputer."}
+                      {" "}SMOTE-Tomek is {processSummary.preprocessing.use_resampling ? "on for training" : "off"}.
+                      {processSummary.preprocessing.one_hot?.enabled &&
+                        " One-hot encoding will learn categories from training rows only. Unseen categories will use all zeros."}
+                      {processSummary.preprocessing.one_hot?.skipped_reason &&
+                        ` One-hot encoding skipped. ${processSummary.preprocessing.one_hot.skipped_reason}`}
+                    </p>
                     {processSummary.activity_curation && (
                       <p className="text-sm text-foreground/80 mb-4">
                         ModelBench groups rows by target and curated parent structure.
@@ -3222,7 +2955,7 @@ export default function ModelBenchPage() {
                   <div className="text-center">
                     <button
                       onClick={runTraining}
-                      disabled={isTraining || selectedModelCount === 0}
+                      disabled={!fit || isTraining || selectedModelCount === 0}
                       className="group relative bg-chart-2 hover:bg-chart-2/90 text-foreground px-8 py-4 rounded-xl font-bold transition-all duration-300 hover:shadow-xl disabled:cursor-not-allowed disabled:opacity-50 flex items-center justify-center gap-3 border border-chart-2/30 hover:border-chart-2/50 w-full max-w-sm mx-auto"
                     >
                       <div className="absolute inset-0 bg-chart-2/20 rounded-xl opacity-0 group-hover:opacity-100 transition-opacity duration-300"></div>
@@ -3294,7 +3027,7 @@ export default function ModelBenchPage() {
                   </span>
                   <div className="flex-1 h-px bg-stone-800/50"></div>
                 </div>
-                {Object.keys(trainingResults).length === 0 ? (
+                {Object.keys(trainingResults ?? {}).length === 0 ? (
                   <div className="text-center py-12">
                     <div className="bg-stone-900/60 p-8 rounded-2xl border border-stone-800/50">
                       <div className="w-16 h-16 mx-auto mb-4 bg-rose-500/10 rounded-full flex items-center justify-center">
@@ -3343,12 +3076,14 @@ export default function ModelBenchPage() {
                               <div className="flex-1 h-px bg-border"></div>
                             </div>
                             
+                            <p className="text-sm mb-4">{describeFit(trainingResults[activeReportTab].artifact_metadata?.preprocessing)}</p>
+                            <p className="text-sm mb-4" role="status">{metricNotes(trainingResults[activeReportTab])}</p>
                             {/* Performance Metrics - Prominently at Top */}
                             <div className="mb-8">
                               <div className="text-center mb-8 p-6 bg-chart-2/10 rounded-2xl border border-chart-2/20">
                                 <div className="text-sm font-medium text-muted-foreground mb-2">Overall Model Accuracy</div>
                                 <div className="text-5xl font-bold text-emerald-400 mb-2">
-                                  {((trainingResults[activeReportTab].metrics?.accuracy || 0) * 100).toFixed(1)}%
+                                  {formatMetric(trainingResults[activeReportTab].metrics?.accuracy, true)}
                                 </div>
                                 <div className="text-sm text-muted-foreground">Training Results</div>
                               </div>
@@ -3356,41 +3091,41 @@ export default function ModelBenchPage() {
                               {/* Detailed Metrics Grid */}
                               <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-4 mb-8">
                                 <div className="bg-secondary/50 p-4 rounded-xl border border-border/30 text-center">
-                                  <div className="text-sm font-medium text-foreground/80 mb-1">Precision</div>
+                                  <div className="text-sm font-medium text-foreground/80 mb-1">Weighted Precision</div>
                                   <div className="text-xl font-bold text-destructive">
-                                    {(trainingResults[activeReportTab].metrics?.['weighted avg']?.['precision'] || 0).toFixed(3)}
+                                    {formatMetric(trainingResults[activeReportTab].metrics?.['weighted avg']?.['precision'])}
                                   </div>
                                 </div>
                                 <div className="bg-secondary/50 p-4 rounded-xl border border-border/30 text-center">
-                                  <div className="text-sm font-medium text-foreground/80 mb-1">Recall</div>
+                                  <div className="text-sm font-medium text-foreground/80 mb-1">Weighted Recall</div>
                                   <div className="text-xl font-bold text-emerald-400">
-                                    {(trainingResults[activeReportTab].metrics?.['weighted avg']?.['recall'] || 0).toFixed(3)}
+                                    {formatMetric(trainingResults[activeReportTab].metrics?.['weighted avg']?.['recall'])}
                                   </div>
                                 </div>
                                 <div className="bg-secondary/50 p-4 rounded-xl border border-border/30 text-center">
-                                  <div className="text-sm font-medium text-foreground/80 mb-1">F1-Score</div>
+                                  <div className="text-sm font-medium text-foreground/80 mb-1">Weighted F1-Score</div>
                                   <div className="text-xl font-bold text-primary">
-                                    {(trainingResults[activeReportTab].metrics?.['weighted avg']?.['f1-score'] || 0).toFixed(3)}
+                                    {formatMetric(trainingResults[activeReportTab].metrics?.['weighted avg']?.['f1-score'])}
                                   </div>
                                 </div>
                                 {trainingResults[activeReportTab].plots?.roc && (
                                   <div className="bg-secondary/50 p-4 rounded-xl border border-border/30 text-center">
                                     <div className="text-sm font-medium text-foreground/80 mb-1">AUC</div>
                                     <div className="text-xl font-bold text-amber-400">
-                                      {(trainingResults[activeReportTab].plots.roc.auc || 0).toFixed(3)}
+                                      {formatMetric(trainingResults[activeReportTab].plots.roc.auc)}
                                     </div>
                                   </div>
                                 )}
                                 <div className="bg-secondary/50 p-4 rounded-xl border border-border/30 text-center">
                                   <div className="text-sm font-medium text-foreground/80 mb-1">Balanced Accuracy</div>
                                   <div className="text-xl font-bold text-cyan-400">
-                                    {(trainingResults[activeReportTab].metrics?.balanced_accuracy ?? 0).toFixed(3)}
+                                    {formatMetric(trainingResults[activeReportTab].metrics?.balanced_accuracy)}
                                   </div>
                                 </div>
                                 <div className="bg-secondary/50 p-4 rounded-xl border border-border/30 text-center">
                                   <div className="text-sm font-medium text-foreground/80 mb-1">MCC</div>
                                   <div className="text-xl font-bold text-violet-400">
-                                    {(trainingResults[activeReportTab].metrics?.mcc ?? 0).toFixed(3)}
+                                    {formatMetric(trainingResults[activeReportTab].metrics?.mcc)}
                                   </div>
                                 </div>
                               </div>
@@ -3467,7 +3202,7 @@ export default function ModelBenchPage() {
                           {/* Charts Section */}
                           <div className="grid grid-cols-1 lg:grid-cols-2 xl:grid-cols-3 gap-6">
                             {/* Confusion Matrix */}
-                            {trainingResults[activeReportTab].plots?.confusion_matrix && (
+                            {trainingResults[activeReportTab].plots?.cm && (
                               <div className="group">
                                 <div className="flex items-center gap-3 mb-4">
                                   <div className="w-3 h-3 bg-primary rounded-full animate-pulse"></div>
@@ -3529,38 +3264,10 @@ export default function ModelBenchPage() {
                               </div>
                             )}
                             
-                            {/* Feature Importance */}
-                            {trainingResults[activeReportTab].plots?.feature_importance && (
-                              <div className="group">
-                                <div className="flex items-center gap-3 mb-4">
-                                  <div className="w-3 h-3 bg-primary rounded-full animate-pulse"></div>
-                                  <h5 className="text-lg font-semibold text-foreground/90 tracking-wide">Feature Importance</h5>
-                                  <div className="bg-primary/20 text-primary text-xs px-2 py-1 rounded-full font-medium">
-                                    Top Features
-                                  </div>
-                                  <div className="flex-1 h-px bg-border"></div>
-                                </div>
-                                <div className="bg-card p-6 rounded-2xl border border-border/50 hover:border-border/70 transition-all duration-500 shadow-xl hover:shadow-2xl relative overflow-hidden transform">
-                                  <div className="absolute inset-0 opacity-0 group-hover:opacity-100 transition-opacity duration-700"></div>
-                                  <div className="relative z-10">
-                                    <canvas 
-                                      id={`fi-chart-${activeReportTab}`}
-                                      className="w-full h-80 transition-all duration-300"
-                                      style={{ filter: 'drop-shadow(0 4px 12px rgba(0,0,0,0.3))' }}
-                                    ></canvas>
-                                  </div>
-                                  <div className="absolute top-4 right-4 opacity-0 group-hover:opacity-100 transition-opacity duration-300">
-                                    <div className="bg-black/20 rounded-lg px-3 py-1 text-xs text-foreground/80">
-                                      Most Influential
-                                    </div>
-                                  </div>
-                                  {/* Chart loading skeleton - shown until chart renders */}
-                                  <div className="absolute inset-6 flex items-center justify-center z-0">
-                                    <div className="animate-pulse w-full h-full bg-secondary/50 rounded-lg"></div>
-                                  </div>
-                                </div>
-                              </div>
-                            )}
+                            <FeatureImportanceChart
+                              id={`fi-chart-${activeReportTab}`}
+                              result={trainingResults[activeReportTab]}
+                            />
                           </div>
                         </div>
                       )}
@@ -3589,13 +3296,13 @@ export default function ModelBenchPage() {
                                     Accuracy
                                   </th>
                                   <th className="px-6 py-4 text-center font-semibold text-foreground/90 border-b border-border/50">
-                                    Precision
+                                    Weighted Precision
                                   </th>
                                   <th className="px-6 py-4 text-center font-semibold text-foreground/90 border-b border-border/50">
-                                    Recall
+                                    Weighted Recall
                                   </th>
                                   <th className="px-6 py-4 text-center font-semibold text-foreground/90 border-b border-border/50">
-                                    F1-Score
+                                    Weighted F1-Score
                                   </th>
                                   <th className="px-6 py-4 text-center font-semibold text-foreground/90 border-b border-border/50">
                                     Balanced Accuracy
@@ -3612,12 +3319,12 @@ export default function ModelBenchPage() {
                                   ([_, result]: [string, any]) => !result?.error
                                 );
                                 const highestScores = {
-                                  accuracy: Math.max(...models.map(([_, result]) => result.metrics?.accuracy || 0)),
-                                  precision: Math.max(...models.map(([_, result]) => result.metrics?.['weighted avg']?.['precision'] || 0)),
-                                  recall: Math.max(...models.map(([_, result]) => result.metrics?.['weighted avg']?.['recall'] || 0)),
-                                  f1: Math.max(...models.map(([_, result]) => result.metrics?.['weighted avg']?.['f1-score'] || 0)),
-                                  balanced_accuracy: Math.max(...models.map(([_, result]) => result.metrics?.balanced_accuracy || 0)),
-                                  mcc: Math.max(...models.map(([_, result]) => result.metrics?.mcc || 0))
+                                  accuracy: highestMetric(models.map(([_, result]) => result.metrics?.accuracy)),
+                                  precision: highestMetric(models.map(([_, result]) => result.metrics?.['weighted avg']?.['precision'])),
+                                  recall: highestMetric(models.map(([_, result]) => result.metrics?.['weighted avg']?.['recall'])),
+                                  f1: highestMetric(models.map(([_, result]) => result.metrics?.['weighted avg']?.['f1-score'])),
+                                  balanced_accuracy: highestMetric(models.map(([_, result]) => result.metrics?.balanced_accuracy)),
+                                  mcc: highestMetric(models.map(([_, result]) => result.metrics?.mcc))
                                 };
                                 
                                 return models.map(([model, result]) => {
@@ -3634,46 +3341,46 @@ export default function ModelBenchPage() {
                                         {model}
                                       </td>
                                       <td className={`px-6 py-4 text-center font-mono ${
-                                        accuracy === highestScores.accuracy && accuracy > 0 
+                                        accuracy === highestScores.accuracy && Number.isFinite(accuracy)
                                           ? 'text-emerald-400' 
                                           : 'text-destructive'
                                       }`}>
-                                        {accuracy?.toFixed(3) || "N/A"}
+                                        {formatMetric(accuracy)}
                                       </td>
                                       <td className={`px-6 py-4 text-center font-mono ${
-                                        precision === highestScores.precision && precision > 0 
+                                        precision === highestScores.precision && Number.isFinite(precision)
                                           ? 'text-emerald-400' 
                                           : 'text-destructive'
                                       }`}>
-                                        {precision?.toFixed(3) || "N/A"}
+                                        {formatMetric(precision)}
                                       </td>
                                       <td className={`px-6 py-4 text-center font-mono ${
-                                        recall === highestScores.recall && recall > 0 
+                                        recall === highestScores.recall && Number.isFinite(recall)
                                           ? 'text-emerald-400' 
                                           : 'text-destructive'
                                       }`}>
-                                        {recall?.toFixed(3) || "N/A"}
+                                        {formatMetric(recall)}
                                       </td>
                                       <td className={`px-6 py-4 text-center font-mono ${
-                                        f1 === highestScores.f1 && f1 > 0 
+                                        f1 === highestScores.f1 && Number.isFinite(f1)
                                           ? 'text-emerald-400' 
                                           : 'text-destructive'
                                       }`}>
-                                        {f1?.toFixed(3) || "N/A"}
+                                        {formatMetric(f1)}
                                       </td>
                                       <td className={`px-6 py-4 text-center font-mono ${
-                                        balancedAccuracy === highestScores.balanced_accuracy && balancedAccuracy > 0
+                                        balancedAccuracy === highestScores.balanced_accuracy && Number.isFinite(balancedAccuracy)
                                           ? 'text-emerald-400'
                                           : 'text-destructive'
                                       }`}>
-                                        {balancedAccuracy?.toFixed(3) || "N/A"}
+                                        {formatMetric(balancedAccuracy)}
                                       </td>
                                       <td className={`px-6 py-4 text-center font-mono ${
-                                        mcc === highestScores.mcc && mcc > 0
+                                        mcc === highestScores.mcc && Number.isFinite(mcc)
                                           ? 'text-emerald-400'
                                           : 'text-destructive'
                                       }`}>
-                                        {mcc?.toFixed(3) || "N/A"}
+                                        {formatMetric(mcc)}
                                       </td>
                                     </tr>
                                   );
@@ -3768,6 +3475,8 @@ export default function ModelBenchPage() {
                         return currentTab && tuningResults[currentTab] && (
                         <div className="bg-secondary/50 p-6 rounded-lg">
                           <h4 className="font-semibold text-foreground mb-6">{currentTab} Tuning Results</h4>
+                          <p className="text-sm mb-4">{describeFit(tuningResults[currentTab].artifact_metadata?.preprocessing)}</p>
+                          <p className="text-sm mb-4" role="status">{metricNotes(tuningResults[currentTab])}</p>
                           
                           {/* Professional OCD-Style Layout */}
                           <div className="space-y-8">
@@ -3791,7 +3500,7 @@ export default function ModelBenchPage() {
                                     <div className="text-center mb-8 p-6 bg-chart-2/10 rounded-2xl border border-chart-2/20">
                                       <div className="text-sm font-medium text-muted-foreground mb-2">Overall Model Accuracy</div>
                                       <div className="text-5xl font-bold text-emerald-400 mb-2">
-                                        {(tuningResults[currentTab].metrics.accuracy * 100).toFixed(1)}%
+                                        {formatMetric(tuningResults[currentTab].metrics.accuracy, true)}
                                       </div>
                                       <div className="text-sm text-muted-foreground">After Hyperparameter Tuning</div>
                                     </div>
@@ -3799,11 +3508,11 @@ export default function ModelBenchPage() {
                                     <div className="grid grid-cols-2 gap-4 mb-6">
                                       <div className="bg-secondary/50 p-4 rounded-xl border border-border/30 text-center">
                                         <div className="text-sm font-medium text-foreground/80 mb-1">Balanced Accuracy</div>
-                                        <div className="text-xl font-bold text-cyan-400">{(tuningResults[currentTab].metrics.balanced_accuracy ?? 0).toFixed(3)}</div>
+                                        <div className="text-xl font-bold text-cyan-400">{formatMetric(tuningResults[currentTab].metrics.balanced_accuracy)}</div>
                                       </div>
                                       <div className="bg-secondary/50 p-4 rounded-xl border border-border/30 text-center">
                                         <div className="text-sm font-medium text-foreground/80 mb-1">MCC</div>
-                                        <div className="text-xl font-bold text-violet-400">{(tuningResults[currentTab].metrics.mcc ?? 0).toFixed(3)}</div>
+                                        <div className="text-xl font-bold text-violet-400">{formatMetric(tuningResults[currentTab].metrics.mcc)}</div>
                                       </div>
                                     </div>
 
@@ -3821,15 +3530,15 @@ export default function ModelBenchPage() {
                                         </thead>
                                         <tbody>
                                           {Object.entries(tuningResults[currentTab].metrics).filter(([className, metrics]: [string, any]) => {
-                                            return !['accuracy', 'balanced_accuracy', 'mcc', 'macro avg', 'weighted avg'].includes(className)
+                                            return ['Active', 'Inactive'].includes(className)
                                           }).map(([className, metrics]: [string, any]) => {
                                             return (
                                               <tr key={className} className="border-b border-border/30 hover:bg-secondary/40 transition-colors duration-200">
                                                 <td className="px-6 py-4 font-medium text-foreground">{className}</td>
-                                                <td className="px-6 py-4 text-center font-mono text-destructive">{metrics.precision?.toFixed(3) || 'N/A'}</td>
-                                                <td className="px-6 py-4 text-center font-mono text-emerald-400">{metrics.recall?.toFixed(3) || 'N/A'}</td>
-                                                <td className="px-6 py-4 text-center font-mono text-primary">{metrics['f1-score']?.toFixed(3) || 'N/A'}</td>
-                                                <td className="px-6 py-4 text-center font-mono text-foreground/80">{metrics.support || 'N/A'}</td>
+                                                <td className="px-6 py-4 text-center font-mono text-destructive">{formatMetric(metrics.precision)}</td>
+                                                <td className="px-6 py-4 text-center font-mono text-emerald-400">{formatMetric(metrics.recall)}</td>
+                                                <td className="px-6 py-4 text-center font-mono text-primary">{formatMetric(metrics['f1-score'])}</td>
+                                                <td className="px-6 py-4 text-center font-mono text-foreground/80">{metrics.support ?? 'N/A'}</td>
                                               </tr>
                                             )
                                           })}
@@ -3889,34 +3598,10 @@ export default function ModelBenchPage() {
                                 </div>
                               )}
                               
-                              {/* Feature Importance */}
-                              {tuningResults[currentTab].feature_importance && (
-                                <div className="group">
-                                  <div className="flex items-center gap-3 mb-4">
-                                    <div className="w-3 h-3 bg-primary rounded-full animate-pulse"></div>
-                                    <h5 className="text-lg font-semibold text-foreground/90 tracking-wide">Feature Importance</h5>
-                                    <div className="bg-primary/20 text-primary text-xs px-2 py-1 rounded-full font-medium">
-                                      Top Features
-                                    </div>
-                                    <div className="flex-1 h-px bg-border"></div>
-                                  </div>
-                                  <div className="bg-card p-6 rounded-2xl border border-border/50 hover:border-border/70 transition-all duration-500 shadow-xl hover:shadow-2xl relative overflow-hidden transform">
-                                    <div className="absolute inset-0 opacity-0 group-hover:opacity-100 transition-opacity duration-700"></div>
-                                    <div className="relative z-10">
-                                      <canvas 
-                                        id={`tuned-fi-chart-${currentTab}`} 
-                                        className="w-full h-80 transition-all duration-300"
-                                        style={{ filter: 'drop-shadow(0 4px 12px rgba(0,0,0,0.3))' }}
-                                      ></canvas>
-                                    </div>
-                                    <div className="absolute top-4 right-4 opacity-0 group-hover:opacity-100 transition-opacity duration-300">
-                                      <div className="bg-black/20 rounded-lg px-3 py-1 text-xs text-foreground/80">
-                                        Most Influential
-                                      </div>
-                                    </div>
-                                  </div>
-                                </div>
-                              )}
+                              <FeatureImportanceChart
+                                id={`tuned-fi-chart-${currentTab}`}
+                                result={tuningResults[currentTab]}
+                              />
                             </div>
 
                             {/* ROC Curve - Two Column Span */}
@@ -4032,13 +3717,13 @@ export default function ModelBenchPage() {
                                   Model
                                 </th>
                                 <th className="px-6 py-4 text-center font-semibold text-foreground/90 border-b border-border/50">
-                                  Best Score
+                                  Test weighted F1
                                 </th>
                                 <th className="px-6 py-4 text-center font-semibold text-foreground/90 border-b border-border/50">
-                                  CV Score
+                                  CV weighted F1
                                 </th>
                                 <th className="px-6 py-4 text-center font-semibold text-foreground/90 border-b border-border/50">
-                                  Improvement
+                                  Failed parameter sets
                                 </th>
                               </tr>
                             </thead>
@@ -4049,13 +3734,13 @@ export default function ModelBenchPage() {
                                     {model}
                                   </td>
                                   <td className="px-6 py-4 text-center font-mono text-destructive">
-                                    {result.best_score?.toFixed(3) || "N/A"}
+                                    {formatMetric(result.metrics?.['weighted avg']?.['f1-score'])}
                                   </td>
                                   <td className="px-6 py-4 text-center font-mono text-emerald-400">
-                                    {result.cv_score?.toFixed(3) || "N/A"}
+                                    {formatMetric(result.cv_score)}
                                   </td>
                                   <td className="px-6 py-4 text-center font-mono text-primary">
-                                    {result.improvement ? `+${(result.improvement * 100).toFixed(1)}%` : "N/A"}
+                                    {result.failed_candidates?.length ?? "N/A"}
                                   </td>
                                 </tr>
                               ))}

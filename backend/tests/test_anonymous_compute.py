@@ -195,7 +195,8 @@ def test_anonymous_feature_budget_counts_the_combined_width(client, monkeypatch,
     def unexpected_allocation(*args, **kwargs):
         pytest.fail("Feature allocation began before checking the combined budget")
 
-    for name in ("OneHotEncoder", "get_fingerprints", "calculate_descriptors"):
+    monkeypatch.setattr(server.preprocessing, "OneHotEncoder", unexpected_allocation)
+    for name in ("get_fingerprints", "calculate_descriptors"):
         monkeypatch.setattr(server, name, unexpected_allocation)
     rejected = client.post("/api/training/process-data", json=params)
     assert rejected.status_code == 413

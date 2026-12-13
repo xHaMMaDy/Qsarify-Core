@@ -35,6 +35,7 @@ import uuid
 import secrets
 import threading
 from pathlib import Path
+from html import escape
 from urllib.parse import urlencode
 from typing import Mapping, Any
 
@@ -57,10 +58,7 @@ import pandas as pd
 import numpy as np
 
 # --- Scikit-learn Imports ---
-from sklearn.model_selection import train_test_split, GridSearchCV
-from sklearn.impute import SimpleImputer
-from sklearn.pipeline import Pipeline
-from sklearn.preprocessing import OneHotEncoder
+from sklearn.model_selection import GridSearchCV, ParameterGrid
 from sklearn.linear_model import LogisticRegression
 from sklearn.neighbors import KNeighborsClassifier
 from sklearn.svm import SVC
@@ -68,17 +66,14 @@ from sklearn.tree import DecisionTreeClassifier
 from sklearn.ensemble import RandomForestClassifier, GradientBoostingClassifier, AdaBoostClassifier
 from sklearn.neural_network import MLPClassifier
 from sklearn.naive_bayes import GaussianNB
-from sklearn.metrics import (roc_auc_score, roc_curve, confusion_matrix, classification_report)
-
-# --- Imbalanced-learn Import ---
-from imblearn.combine import SMOTETomek
-from imblearn.over_sampling import SMOTE
-from imblearn.pipeline import Pipeline as ImbalancedPipeline
+from sklearn.metrics import (average_precision_score, roc_auc_score, roc_curve, confusion_matrix,
+                             classification_report, mean_absolute_error, mean_squared_error, r2_score)
 
 # --- Cheminformatics (RDKit) ---
 from rdkit import Chem
 from rdkit.Chem import Descriptors, AllChem
 from rdkit.ML.Descriptors import MoleculeDescriptors
+from services import modelbench_preprocessing as preprocessing
 from services.curation import curate_molecule
 from services.evaluation import calculate_classification_metrics
 from services.prediction import predict_with_applicability_domain
@@ -263,6 +258,7 @@ def _write_model_artifact_metadata(
     hyperparameters,
     metrics,
     preprocessing=None,
+    evaluation=None,
 ):
     """Write a provenance sidecar without storing user compounds or owner IDs."""
     normalized_features = [str(name) for name in feature_names]
@@ -280,6 +276,7 @@ def _write_model_artifact_metadata(
         "test_rows": int(test_rows),
         "hyperparameters": hyperparameters,
         "metrics": metrics,
+        **(evaluation or {}),
         "preprocessing": preprocessing or {},
         "python_version": sys.version.split()[0],
         "numpy_version": np.__version__,
@@ -289,7 +286,7 @@ def _write_model_artifact_metadata(
     metadata_filename = f"{model_filename}.metadata.json"
     metadata_path = os.path.join(model_folder, metadata_filename)
     with open(metadata_path, "w", encoding="utf-8") as handle:
-        json.dump(metadata, handle, indent=2, sort_keys=True, cls=NumpyJSONEncoder)
+        json.dump(metadata, handle, indent=2, sort_keys=True, cls=NumpyJSONEncoder, allow_nan=False)
         handle.write("\n")
     return metadata_filename, metadata
 
@@ -1628,103 +1625,38 @@ def calculate_descriptors(mol, descriptor_names):
         # Return tuple of NaN values with same length as descriptor_names
         return tuple([float('nan')] * len(descriptor_names))
 
-def _get_imputer_strategy(params):
-    """Return the configured missing-value strategy for a training request."""
-    if isinstance(params.get('use_physchem'), dict):
-        return params.get('use_physchem', {}).get('missing_strategy', 'mean')
-    return params.get('physchem', {}).get('missing_strategy', 'mean')
-
 def _split_and_prepare_training_data(X, y, params):
-    """Split first, then fit preprocessing and resampling on training data only."""
-    test_size = float(params.get('test_size', 0.2))
-    X_train, X_test, y_train, y_test = train_test_split(
-        X,
-        y,
-        test_size=test_size,
-        random_state=SEED,
-        stratify=y,
-    )
-
-    strategy = _get_imputer_strategy(params)
-    if strategy == 'drop':
-        train_valid = ~X_train.isna().any(axis=1)
-        test_valid = ~X_test.isna().any(axis=1)
-        X_train, y_train = X_train.loc[train_valid], y_train.loc[train_valid]
-        X_test, y_test = X_test.loc[test_valid], y_test.loc[test_valid]
-    else:
-        imputer = SimpleImputer(strategy=strategy)
-        X_train = pd.DataFrame(
-            imputer.fit_transform(X_train),
-            columns=X_train.columns,
-            index=X_train.index,
-        )
-        X_test = pd.DataFrame(
-            imputer.transform(X_test),
-            columns=X_test.columns,
-            index=X_test.index,
-        )
-
-    X_train.columns = X_train.columns.astype(str)
-    X_test.columns = X_test.columns.astype(str)
-    y_train, y_test = y_train.astype(int), y_test.astype(int)
-
-    if params.get('use_resampling') and y_train.value_counts().min() > 1:
-        k_neighbors = min(5, y_train.value_counts().min() - 1)
-        smote = SMOTE(random_state=SEED, k_neighbors=k_neighbors) if k_neighbors < 5 else SMOTE(random_state=SEED)
-        resampler = SMOTETomek(random_state=SEED, n_jobs=-1, smote=smote)
-        X_resampled, y_resampled = resampler.fit_resample(X_train, y_train)
-        X_train = pd.DataFrame(X_resampled, columns=X_train.columns)
-        y_train = pd.Series(y_resampled, name=y_train.name)
-
-    return X_train, X_test, y_train, y_test
+    """Legacy split helper using the same policy as the persisted pipelines."""
+    settings = preprocessing.resolve(params)
+    train, test, train_y, test_y = _split_raw_tuning_data(X, y, params)
+    preprocessing.check_statistics(train, settings["missing_strategy"])
+    steps = preprocessing.build_pipeline(None, settings, train_y, SEED).named_steps
+    if "imputer" in steps:
+        imputer = steps["imputer"]
+        train = pd.DataFrame(imputer.fit_transform(train), columns=train.columns, index=train.index)
+        test = pd.DataFrame(imputer.transform(test), columns=test.columns, index=test.index)
+    if "resampler" in steps:
+        train, train_y = steps["resampler"].fit_resample(train, train_y)
+    return train, test, train_y, test_y
 
 
 def _split_raw_tuning_data(X, y, params):
-    """Split tuning data without fitting preprocessing before cross-validation."""
-    test_size = float(params.get('test_size', 0.2))
-    X_train, X_test, y_train, y_test = train_test_split(
-        X,
-        y,
-        test_size=test_size,
-        random_state=SEED,
-        stratify=y,
-    )
-
-    if _get_imputer_strategy(params) == 'drop':
-        train_valid = ~X_train.isna().any(axis=1)
-        test_valid = ~X_test.isna().any(axis=1)
-        X_train, y_train = X_train.loc[train_valid], y_train.loc[train_valid]
-        X_test, y_test = X_test.loc[test_valid], y_test.loc[test_valid]
-
-    X_train = X_train.copy()
-    X_test = X_test.copy()
-    X_train.columns = X_train.columns.astype(str)
-    X_test.columns = X_test.columns.astype(str)
-    return X_train, X_test, y_train.astype(int), y_test.astype(int)
+    """Keep raw features until fitting the estimator."""
+    partitions, _ = preprocessing.split_data(X, y, preprocessing.resolve(params), params.get("test_size", 0.2), SEED)
+    return partitions
 
 
-def _build_preprocessing_pipeline(model, params, y_train):
-    """Build a model pipeline whose preprocessing is fitted only on training data."""
-    steps = []
-    strategy = _get_imputer_strategy(params)
-    if strategy != 'drop':
-        steps.append(('imputer', SimpleImputer(strategy=strategy)))
-
-    use_resampling = bool(params.get('use_resampling')) and y_train.value_counts().min() > 1
-    if use_resampling:
-        k_neighbors = min(5, int(y_train.value_counts().min()) - 1)
-        smote = SMOTE(random_state=SEED, k_neighbors=k_neighbors) if k_neighbors < 5 else SMOTE(random_state=SEED)
-        steps.append(('resampler', SMOTETomek(random_state=SEED, n_jobs=-1, smote=smote)))
-
-    steps.append(('model', model))
-    return ImbalancedPipeline(steps) if use_resampling else Pipeline(steps)
+def _build_preprocessing_pipeline(model, params, y_train, *, one_hot=None):
+    return preprocessing.build_pipeline(model, preprocessing.resolve(params), y_train, SEED, one_hot=one_hot)
 
 
-def _build_tuning_pipeline(model, param_grid, params, y_train):
-    """Build a leakage-safe estimator and prefixed GridSearchCV parameters."""
-    estimator = _build_preprocessing_pipeline(model, params, y_train)
+def _build_tuning_pipeline(model, param_grid, params, y_train, folds=None, *, one_hot=None):
+    if folds is None:
+        folds = preprocessing.training_folds(y_train)
+    estimator = preprocessing.build_pipeline(model, preprocessing.resolve(params), y_train, SEED, folds, one_hot=one_hot)
     prefixed_grid = {f'model__{name}': values for name, values in param_grid.items()}
     return estimator, prefixed_grid
+
 
 def generate_html_report(title, model_name, report_data, params_key):
     """Generic function to generate an HTML report with QSARify branding."""
@@ -1743,7 +1675,7 @@ def generate_html_report(title, model_name, report_data, params_key):
 
     # Try to get AUC value
     auc_val = 'N/A'
-    if report_data['plots'].get('roc') and report_data['plots']['roc'].get('auc'):
+    if report_data['plots'].get('roc') and report_data['plots']['roc'].get('auc') is not None:
         auc_val = f"{report_data['plots']['roc']['auc']:.4f}"
 
     html = f"""<!DOCTYPE html>
@@ -2142,17 +2074,14 @@ def generate_html_report(title, model_name, report_data, params_key):
 """
 
     # Metrics hero cards
-    metrics_df = pd.DataFrame(report_data['metrics']).transpose()
+    metrics = report_data["metrics"]
+    metrics_df = pd.DataFrame.from_dict({k: v for k, v in metrics.items() if isinstance(v, dict)}, orient="index")
     hero_metrics = []
-    for col in metrics_df.columns[:6]:
-        for idx in metrics_df.index[:1]:
-            val = metrics_df.loc[idx, col]
-            try:
-                val_formatted = f"{float(val):.4f}"
-            except (ValueError, TypeError):
-                val_formatted = str(val)
-            hero_metrics.append((col.replace('_', ' ').title(), val_formatted))
-    
+    for key, label in (("accuracy", "Accuracy"), ("balanced_accuracy", "Balanced accuracy"), ("mcc", "MCC"),
+                       ("f1", "Active F1"), ("pr_auc", "Average precision")):
+        value = metrics.get(key)
+        hero_metrics.append((label, "N/A" if value is None else f"{value:.4f}"))
+
     if auc_val != 'N/A':
         hero_metrics.insert(0, ('AUC Score', auc_val))
 
@@ -2165,6 +2094,15 @@ def generate_html_report(title, model_name, report_data, params_key):
         </div>'''
     html += '</div>'
 
+    policy = report_data.get("artifact_metadata", {}).get("preprocessing") or {}
+    # The ordered schema remains in the sidecar and may contain thousands of names.
+    details = {k: v for k, v in policy.items() if k != "transformed_feature_names"}
+    policy_text = json.dumps(details, indent=2, cls=NumpyJSONEncoder) if details else "Not recorded"
+    html += f'<div class="card"><h3>Fitted preprocessing</h3><pre>{escape(policy_text)}</pre></div>'
+
+    for key, reason in report_data.get("metric_reasons", {}).items():
+        html += f"<p>{escape(key)} unavailable ({escape(reason)})</p>"
+
     # Parameters & Metrics table
     params_str = json.dumps(report_data.get(params_key, {}), indent=2)
     html += f'''
@@ -2176,7 +2114,7 @@ def generate_html_report(title, model_name, report_data, params_key):
             </div>
             <div class="card">
                 <h3><span class="icon">&#9776;</span> Classification Metrics</h3>
-                {metrics_df.to_html(classes='metrics-table')}
+                {metrics_df.to_html(classes='metrics-table', na_rep='N/A')}
             </div>
         </div>
     '''
@@ -3325,6 +3263,7 @@ def upload_files():
 
         _get_task_owner_id()
         # Store only file references in session, not the actual data
+        session.pop('data_id', None)
         session['uploaded_files'] = file_info
         session['status'] = 'data_uploaded'
         
@@ -3337,16 +3276,9 @@ def upload_files():
     except Exception as e:
         return jsonify({"error": f"Failed to process files: {str(e)}"}), 500
 
-def _enabled_feature_options(params, option, legacy_options):
-    value = params.get(option)
-    if isinstance(value, dict):
-        return value if value.get('enabled', True) else None
-    return params.get(legacy_options, {}) if value else None
-
-
 @app.route('/process-data', methods=['POST'])
 def process_data():
-    """Performs comprehensive, configurable feature engineering, including resampling."""
+    """Build raw features and bind the training policy to this processed dataset."""
     try:
         params = request.get_json(silent=True)
         if not isinstance(params, dict):
@@ -3356,6 +3288,8 @@ def process_data():
         if not uploaded_files:
             return jsonify({"error": "No uploaded training data is associated with this session. Upload files first."}), 400
 
+        settings = preprocessing.snapshot(params)
+        fp_params = settings["fingerprints"]
         # Read files from disk instead of session JSON data
         measured, class_only = [], []
         file_columns = []
@@ -3399,31 +3333,32 @@ def process_data():
         anonymous = not _is_signed_in()
         feature_width = 0
 
-        one_hot_column = params.get('one_hot_column')
-        use_one_hot = params.get('use_one_hot') and one_hot_column in df.columns
-        drop_first = bool(params.get('one_hot_drop_first'))
-        if anonymous and use_one_hot:
-            categories = df[one_hot_column].nunique(dropna=False)
-            feature_width += max(0, categories - int(drop_first))
+        one_hot = settings["one_hot"]
+        one_hot_column = one_hot["column"]
+        one_hot["enabled"] = one_hot["requested"] and one_hot_column in df.columns
+        if one_hot["requested"] and not one_hot["enabled"]:
+            one_hot["skipped_reason"] = f"The {one_hot_column} column was absent from the combined data."
+        if one_hot["enabled"]:
+            # Keep identifiers as strings, including leading zeros. Missing targets
+            # share a single unspecified category, as in activity reconciliation.
+            category = df[[one_hot_column]].astype("string").fillna("")
+            if anonymous:
+                # Bound possible dense allocation without learning any columns.
+                feature_width += max(0, category[one_hot_column].nunique() - int(one_hot["drop_first"]))
 
-        fp_params = _enabled_feature_options(params, 'use_fingerprints', 'fingerprints')
         if fp_params is not None:
-            radius = int(fp_params.get('radius', 3))
-            bits = int(fp_params.get('nbits', 2048))
-            if anonymous and (not 1 <= radius <= 8 or not 1 <= bits <= 4096):
+            fp_type, radius, bits = fp_params["type"], fp_params["radius"], fp_params["nbits"]
+            if anonymous and ((radius is not None and radius > 8) or bits > 4096):
                 return jsonify({"error": "Fingerprint settings exceed session limits. Use a radius or path from 1 to 8 and from 1 to 4096 bits."}), 413
             feature_width += bits
 
-        physchem_params = _enabled_feature_options(params, 'use_physchem', 'physchem')
-        descriptor_names = []
-        if physchem_params is not None:
-            descriptor_names = [
-                name.strip()
-                for name in (physchem_params.get('descriptors') or [])
-                if isinstance(name, str) and name.strip()
-            ] or ["MolWt", "MolLogP", "NumHDonors", "NumHAcceptors", "TPSA"]
+        descriptor_names = settings["descriptors"]
+        if settings["descriptors_enabled"]:
             if anonymous and len(descriptor_names) > MAX_TRAINING_UPLOAD_COLUMNS:
                 return jsonify({"error": "Descriptor settings exceed session limits. Select fewer descriptors."}), 413
+            known = {name for name, _ in Descriptors.descList}
+            if not descriptor_names or len(set(descriptor_names)) != len(descriptor_names) or not known.issuperset(descriptor_names):
+                raise ValueError("Select one or more distinct, supported descriptors or disable descriptors.")
             feature_width += len(descriptor_names)
 
         if anonymous and len(df) * feature_width > MAX_ANONYMOUS_FEATURE_CELLS:
@@ -3431,32 +3366,16 @@ def process_data():
 
         feature_dfs, original_indices = [], df.index
 
-        if use_one_hot:
-            encoder = OneHotEncoder(handle_unknown='ignore', sparse_output=False, drop='first' if drop_first else None)
-            encoded_df = pd.DataFrame(
-                encoder.fit_transform(df[[one_hot_column]]),
-                index=original_indices,
-                columns=encoder.get_feature_names_out(),
-            )
-            feature_dfs.append(encoded_df)
+        if one_hot["enabled"]:
+            feature_dfs.append(category)
 
         if fp_params is not None:
-            fp_list = df['mol'].apply(get_fingerprints, fp_type=fp_params.get('type', 'Morgan'), radius=radius, nBits=bits)
-
-            valid_fps = []
-            valid_indices = []
-            for idx, fp in zip(original_indices, fp_list):
-                if fp is not None:
-                    valid_fps.append(list(fp))
-                    valid_indices.append(idx)
-                else:
-                    app_logger.warning("Fingerprint generation failed for one uploaded row")
-
-            if valid_fps:
-                fp_df = pd.DataFrame(valid_fps, index=valid_indices, columns=[f"fp_{i}" for i in range(bits)])
-                feature_dfs.append(fp_df.reindex(original_indices, fill_value=0))
-            else:
-                app_logger.warning("No valid fingerprints were generated; skipping that feature block")
+            fp_list = df['mol'].apply(get_fingerprints, fp_type=fp_type, radius=radius, nBits=bits)
+            if any(fp is None for fp in fp_list):
+                raise ValueError("Fingerprint generation failed. Check the fingerprint settings and uploaded rows.")
+            feature_dfs.append(pd.DataFrame(
+                [list(fp) for fp in fp_list], index=original_indices, columns=[f"fp_{i}" for i in range(bits)]
+            ))
 
         if descriptor_names:
             try:
@@ -3489,14 +3408,16 @@ def process_data():
         original_distribution = y.value_counts().to_dict()
         resampled_distribution, suggestion = None, ""
         counts = y.value_counts()
-        if len(counts) == 2 and (counts.min() / counts.max()) < 0.4:
+        if not settings["use_resampling"] and len(counts) == 2 and (counts.min() / counts.max()) < 0.4:
             suggestion = f"Dataset appears imbalanced (ratio: {counts.min() / counts.max():.2f}). Consider enabling class imbalance handling."
 
         X.columns, y = X.columns.astype(str), y.astype(int)
         
         # Generate a unique data ID for this processed data
         data_id = str(uuid.uuid4())
-        processed_data = {'X': X.to_json(orient='split'), 'y': y.to_json(orient='split')}
+        if not X.shape[1] or not X.columns.is_unique:
+            raise ValueError("Choose a non-empty set of features with unique names.")
+        processed_data = {'X': X.to_json(orient='split'), 'y': y.to_json(orient='split'), 'preprocessing': settings}
         
         # Keep the payload in the bounded server-side store. The session stores
         # only an opaque owner-bound identifier to avoid cookie/session bloat.
@@ -3512,6 +3433,7 @@ def process_data():
             "data_id": data_id,  # Include data_id in response
             "summary": {
                 "processed_shape": X.shape,
+                "preprocessing": settings,
                 "original_distribution": original_distribution,
                 "resampled_distribution": resampled_distribution,
                 "suggestion": suggestion,
@@ -3524,6 +3446,200 @@ def process_data():
     except Exception as e:
         app_logger.exception("Data processing failed")
         return jsonify({"error": f"Data processing failed: {str(e)}"}), 500
+
+class ModelBenchError(ValueError):
+    def __init__(self, reason, message):
+        super().__init__(message)
+        self.reason = reason
+
+
+def _modelbench_regression_metrics(truth, predictions):
+    """Regression support contract. ModelBench currently offers classifiers only."""
+    y, pred = np.asarray(truth), np.asarray(predictions)
+    if not y.size:
+        raise ModelBenchError("NO_EVALUABLE_ROWS", "Regression needs at least one observation.")
+    if y.ndim != 1 or pred.shape != y.shape or any(
+        a.dtype.kind not in "iuf" or not np.isfinite(a).all() for a in (y, pred)
+    ):
+        raise ModelBenchError("INVALID_REGRESSION_INPUT", "Expected aligned finite regression vectors.")
+    y, pred = y.astype(float), pred.astype(float)
+    reasons = {}
+    if len(y) < 2:
+        reasons["r2"] = "PARTITION_TOO_SMALL"
+    elif np.all(y == y[0]):
+        reasons["r2"] = "CONSTANT_OUTCOME"
+    metrics = {"mae": float(mean_absolute_error(y, pred)), "rmse": float(np.sqrt(mean_squared_error(y, pred))),
+               "r2": None if reasons else float(r2_score(y, pred, force_finite=False))}
+    if any(v is not None and not np.isfinite(v) for v in metrics.values()):
+        raise ModelBenchError("NONFINITE_METRIC", "Regression produced a nonfinite metric.")
+    return {"metrics": metrics, "metric_reasons": reasons, "eligible_for_selection": metrics["r2"] is not None}
+
+
+def _modelbench_active_scores(pipeline, X, pred):
+    """The persisted classifier must use Inactive, Active column order."""
+    order = getattr(pipeline, "classes_", None)
+    if order is None:
+        raise ModelBenchError("MISSING_CLASS_ORDER", "The classifier did not identify its classes.")
+    order = np.asarray(order)
+    if order.shape != (2,) or order.dtype.kind not in "iuf" or set(order) != {0, 1}:
+        raise ModelBenchError("INVALID_CLASS_ORDER", "Expected two binary classes.")
+    if order[0] != 0:
+        raise ModelBenchError("CLASS_ORDER_MISMATCH", "Expected Inactive then Active.")
+    predict_proba = getattr(pipeline, "predict_proba", None)
+    if predict_proba is None:
+        return None
+    probabilities = predict_proba(X)
+    if probabilities is None:
+        return None
+    try:
+        values = np.asarray(probabilities)
+    except (TypeError, ValueError) as exc:
+        raise ModelBenchError("INVALID_PROBABILITIES", "Expected a numeric probability matrix.") from exc
+    if (values.shape != (len(X), 2) or values.dtype.kind not in "iuf" or not np.isfinite(values).all()
+            or np.any(values < 0) or np.any(values > 1)
+            or not np.allclose(values.sum(axis=1), 1, rtol=0, atol=1e-6)):
+        raise ModelBenchError("INVALID_PROBABILITIES", "Expected two finite probabilities summing to one per row.")
+    # SVC predicts from the margin, independently of its probability calibration.
+    # Classifiers can break exact decision ties either way.
+    margin = (pipeline.decision_function(X) if isinstance(pipeline.named_steps["model"], SVC)
+              else values[:, 1].astype(float) - values[:, 0])
+    if (margin.shape != pred.shape or not np.isfinite(margin).all()
+            or np.any((margin > 0) & (pred != 1)) or np.any((margin < 0) & (pred != 0))):
+        raise ModelBenchError("THRESHOLD_MISMATCH", "Predictions disagree with the classifier decision rule.")
+    return values[:, 1]
+
+
+def _modelbench_evaluation(pipeline, X, y, policy):
+    """Apply P0-13-v1 to an outer test partition already checked for both classes."""
+    pred = np.asarray(pipeline.predict(X))
+    if pred.shape != (len(y),) or pred.dtype.kind not in "iuf" or not np.isin(pred, [0, 1]).all():
+        raise ModelBenchError("INVALID_LABELS", "Expected one binary prediction per test row.")
+    scores = _modelbench_active_scores(pipeline, X, pred)
+    metrics = classification_report(y, pred, labels=[0, 1], target_names=["Inactive", "Active"],
+                                    output_dict=True, zero_division=0)
+    metrics.update(calculate_classification_metrics(y, pred))
+    metrics.update(prevalence=float(np.mean(y)), roc_auc=None, pr_auc=None)
+    reasons = {}
+    cm = confusion_matrix(y, pred, labels=[0, 1])
+    if not cm.sum(axis=0).all():
+        missing = "Active" if not cm[:, 1].sum() else "Inactive"
+        reasons["mcc"] = "CONSTANT_PREDICTIONS"
+        metrics["mcc"] = None
+        reason = "NO_PREDICTED_" + missing.upper()
+        if missing == "Active":
+            metrics["precision"] = None
+            reasons["precision"] = reason
+        for row in (missing, "weighted avg", "macro avg"):
+            metrics[row]["precision"] = None
+            reasons[f"{row}.precision"] = reason
+    roc = None
+    if scores is None:
+        reasons["roc_auc"] = reasons["pr_auc"] = "MISSING_PROBABILITIES"
+    else:
+        metrics["roc_auc"] = float(roc_auc_score(y, scores))
+        metrics["pr_auc"] = float(average_precision_score(y, scores))
+        fpr, tpr, _ = roc_curve(y, scores)
+        roc = {"fpr": fpr.tolist(), "tpr": tpr.tolist(), "auc": metrics["roc_auc"]}
+    fi = None
+    model = pipeline.named_steps["model"]
+    if hasattr(model, "feature_importances_"):
+        indices = np.argsort(model.feature_importances_)[-20:]
+        fi = {"features": [policy["transformed_feature_names"][i] for i in indices],
+              "importances": model.feature_importances_[indices].tolist()}
+    return {
+        "status": "COMPLETED_WITH_UNAVAILABLE_METRICS" if reasons else "COMPLETED",
+        "panel_status": "SINGLETON_MINORITY" if cm.sum(axis=1).min() == 1 else "COMPLETED",
+        "metrics": metrics, "metric_reasons": reasons,
+        "plots": {"cm": cm.tolist(), "roc": roc, "fi": fi},
+    }
+
+
+def _publish_modelbench(pipeline, model_folder, model_name, partitions, policy, parameters, *, search=None):
+    X_train, X_test, _, y_test = partitions
+    result = _modelbench_evaluation(pipeline, X_test, y_test, policy)
+    tuning = search is not None
+    if tuning:
+        result.update(model_name=model_name, best_params=parameters, **search)
+    else:
+        result["hyperparameters"] = parameters
+    try:
+        json.dumps(result, cls=NumpyJSONEncoder, allow_nan=False)
+    except ValueError as exc:
+        raise ModelBenchError("NONFINITE_METRIC", "Evaluation produced a nonfinite value.") from exc
+    kind = "tuned_model" if tuning else "trained_model"
+    filename = f"{'tuned_model' if tuning else 'model'}_{model_name}.pkl"
+    # Keep both files private until serialization and the sidecar have succeeded.
+    with tempfile.TemporaryDirectory(dir=model_folder) as staging:
+        joblib.dump(pipeline, os.path.join(staging, filename))
+        metadata_filename, metadata = _write_model_artifact_metadata(
+            staging, filename, model_name=model_name, artifact_kind=kind, feature_names=X_train.columns,
+            train_rows=len(X_train), test_rows=len(X_test), hyperparameters=parameters,
+            metrics=result["metrics"], preprocessing=policy,
+            evaluation={key: result[key] for key in ("status", "panel_status", "metric_reasons")},
+        )
+        sidecar = Path(model_folder, metadata_filename)
+        backup = Path(staging, "previous.metadata.json")
+        if sidecar.exists():
+            shutil.copyfile(sidecar, backup)
+        os.replace(Path(staging, metadata_filename), sidecar)
+        try:
+            os.replace(Path(staging, filename), Path(model_folder, filename))
+        except OSError:
+            if backup.exists():
+                os.replace(backup, sidecar)
+            else:
+                sidecar.unlink(missing_ok=True)
+            raise
+    return {**result, "download_path": filename, "metadata_path": metadata_filename, "artifact_metadata": metadata}
+
+
+def _neighbor_capacity(y, settings):
+    # Tomek cleaning can lower this bound. The fitted estimator still has to
+    # predict successfully on every validation fold and on the outer test.
+    return 2 * int(y.value_counts().max()) if settings["use_resampling"] else len(y)
+
+
+def _select_modelbench_candidate(cv_results, diagnostics, indices=None):
+    """GridSearchCV calls this before refit, including when every score is NaN."""
+    scores = np.asarray(cv_results["mean_test_score"], dtype=float)
+    finite = np.isfinite(scores)
+    for fold in range(preprocessing.CV_FOLDS):
+        finite &= np.isfinite(cv_results[f"split{fold}_test_score"])
+    diagnostics.setdefault("failed_candidates", []).extend(
+        {"index": indices[i] if indices is not None else int(i), "status": "CANDIDATE_FAILED",
+         "cv_score": None, "reason": "NONFINITE_CV_SCORE"}
+        for i in np.flatnonzero(~finite)
+    )
+    if not finite.any():
+        raise ModelBenchError("NO_FINITE_SELECTION_SCORE",
+                              "No candidate has a finite score across all three folds. Check the training data and model settings.")
+    index = int(np.argmax(np.where(finite, scores, -np.inf)))
+    diagnostics["cv_score"] = float(scores[index])
+    return index
+
+
+def _modelbench_failure(task_id, error, **details):
+    reason = getattr(error, "reason", "INVALID_TRAINING")
+    status = "INVALID_TRAINING"
+    if isinstance(error, preprocessing.InfeasibleSplit):
+        status = "INFEASIBLE_SPLIT"
+        details.update(class_counts=error.counts, partition=error.partition)
+    elif reason in ("NO_FINITE_SELECTION_SCORE", "ALL_CANDIDATES_FAILED"):
+        status = reason
+    tasks.update(task_id, status="error", error=str(error), run_status=status, reason=reason, **details)
+
+
+def _modelbench_inputs(processed_data, params, *, tuning=False):
+    settings = preprocessing.resolve(params, processed_data.get("preprocessing"))
+    # Do not let JSON inference merge string identifiers such as "00123" and "123".
+    X = pd.read_json(io.StringIO(processed_data["X"]), orient="split", dtype=False, convert_dates=False)
+    y = pd.read_json(io.StringIO(processed_data["y"]), orient="split", typ="series")
+    partitions, counts = preprocessing.split_data(X, y, settings, params.get("test_size", 0.2), SEED)
+    X_train, _, y_train, _ = partitions
+    folds = preprocessing.training_folds(y_train) if tuning else None
+    preprocessing.check_statistics(X_train, settings["missing_strategy"], folds)
+    return partitions, settings, counts, folds
+
 
 def run_training_task(task_id, session_data, params):
     """
@@ -3540,22 +3656,21 @@ def run_training_task(task_id, session_data, params):
         owner_id = session_data.get('owner_id')
         model_folder = _get_owned_model_folder(owner_id)
 
-        X = pd.read_json(io.StringIO(processed_data['X']), orient='split')
-        y = pd.read_json(io.StringIO(processed_data['y']), orient='split', typ='series')
-        # Keep raw features until the training estimator fits its imputer and
-        # optional resampler on the training partition only. The held-out test
-        # split remains untouched until final scoring.
-        X_train, X_test, y_train, y_test = _split_raw_tuning_data(X, y, params)
-        
+        partitions, settings, counts, _ = _modelbench_inputs(processed_data, params)
+        X_train, _, y_train, _ = partitions
+
         all_models, all_param_defs, results = get_models(), get_hyperparameters(), {}
         model_names = params['model_names']
         total_models = len(model_names)
+        if not model_names or len(set(model_names)) != total_models:
+            raise ValueError("Select one or more distinct models.")
+        failed = {}
 
         for i, model_name in enumerate(model_names):
             tasks.update(task_id, progress=f'Training model {i+1}/{total_models}: {model_name}')
             try:
                 model, hyperparams_to_set = all_models[model_name], {}
-                ui_params = params['hyperparameters'].get(model_name, {})
+                ui_params = params.get('hyperparameters', {}).get(model_name, {})
 
                 for p_name, p_val in ui_params.items():
                     p_conf = all_param_defs.get(model_name, {}).get(p_name, {})
@@ -3571,64 +3686,33 @@ def run_training_task(task_id, session_data, params):
                         hyperparams_to_set[p_name] = p_val
                 
                 model.set_params(**hyperparams_to_set)
-                training_pipeline = _build_preprocessing_pipeline(model, params, y_train)
-                training_pipeline.fit(X_train, y_train)
-                fitted_model = training_pipeline.named_steps.get('model', training_pipeline)
-
-                y_pred_proba = training_pipeline.predict_proba(X_test)[:, 1] if hasattr(training_pipeline, 'predict_proba') else None
-                y_pred = training_pipeline.predict(X_test)
-                
-                report_dict = classification_report(y_test, y_pred, output_dict=True, target_names=['Inactive', 'Active'])
-                report_dict.update(calculate_classification_metrics(y_test, y_pred))
-                
-                fi_data = None
-                if hasattr(fitted_model, 'feature_importances_'):
-                    indices = np.argsort(fitted_model.feature_importances_)[-20:]
-                    fi_data = {'features': [X.columns[i] for i in indices], 'importances': fitted_model.feature_importances_[indices].tolist()}
-                
-                model_filename = f'model_{model_name}.pkl'
-                joblib.dump(training_pipeline, os.path.join(model_folder, model_filename))
-                metadata_filename, artifact_metadata = _write_model_artifact_metadata(
-                    model_folder,
-                    model_filename,
-                    model_name=model_name,
-                    artifact_kind="trained_model",
-                    feature_names=X.columns,
-                    train_rows=len(X_train),
-                    test_rows=len(X_test),
-                    hyperparameters=hyperparams_to_set,
-                    metrics=report_dict,
-                    preprocessing={
-                        "imputer_strategy": _get_imputer_strategy(params),
-                        "resampling": bool(params.get("use_resampling")),
-                        "fit_scope": "training_partition_only",
-                        "persisted_in_model_pipeline": True,
-                    },
+                if isinstance(model, KNeighborsClassifier) and model.n_neighbors > _neighbor_capacity(y_train, settings):
+                    raise ModelBenchError("INSUFFICIENT_NEIGHBORS", "Too few training rows for the requested neighbors.")
+                training_pipeline = _build_preprocessing_pipeline(
+                    model, settings, y_train, one_hot=processed_data.get("preprocessing", {}).get("one_hot"),
                 )
-                
-                results[model_name] = {
-                    'metrics': report_dict, 
-                    'plots': {
-                        'cm': confusion_matrix(y_test, y_pred).tolist(), 
-                        'roc': {'fpr': roc_curve(y_test, y_pred_proba)[0].tolist(), 'tpr': roc_curve(y_test, y_pred_proba)[1].tolist(), 'auc': roc_auc_score(y_test, y_pred_proba)} if y_pred_proba is not None else None,
-                        'fi': fi_data
-                    }, 
-                    'download_path': model_filename, 
-                    'metadata_path': metadata_filename,
-                    'artifact_metadata': artifact_metadata,
-                    'hyperparameters': hyperparams_to_set
-                }
-
+                training_pipeline.fit(X_train, y_train)
+                fitted_policy = preprocessing.fitted_settings(training_pipeline, settings, counts, SEED)
+                results[model_name] = _publish_modelbench(
+                    training_pipeline, model_folder, model_name, partitions, fitted_policy, hyperparams_to_set,
+                )
             except Exception as e:
-                results[model_name] = {'error': f"Training for {model_name} failed: {str(e)}"}
-        
-        tasks.update(task_id, status='complete', result=results)
+                failed[model_name] = {"status": "CANDIDATE_FAILED", "reason": getattr(e, "reason", "INVALID_TRAINING"),
+                                      "error": f"Training for {model_name} failed: {e}"}
+
+        if not any("artifact_metadata" in result for result in results.values()):
+            error = ModelBenchError("ALL_CANDIDATES_FAILED", " ".join(item["error"] for item in failed.values()))
+            return _modelbench_failure(task_id, error, failed_candidates=failed)
+        status = "COMPLETED_WITH_UNAVAILABLE_METRICS" if any(
+            item["metric_reasons"] for item in results.values()
+        ) else "COMPLETED"
+        tasks.update(task_id, status="complete", result=results, failed_candidates=failed, run_status=status)
 
     except Exception as e:
         tb = traceback.format_exc()
         app_logger.error(f"Training Task {task_id} failed: {tb}")
         training_logger.error(f"Training Task {task_id} failed with traceback: {tb}")
-        tasks.update(task_id, status='error', error=str(e))
+        _modelbench_failure(task_id, e)
 
 def run_tuning_task(task_id, session_data, params):
     """
@@ -3644,12 +3728,8 @@ def run_tuning_task(task_id, session_data, params):
         owner_id = session_data.get('owner_id')
         model_folder = _get_owned_model_folder(owner_id)
 
-        X = pd.read_json(io.StringIO(processed_data['X']), orient='split')
-        y = pd.read_json(io.StringIO(processed_data['y']), orient='split', typ='series')
-        # Do not fit preprocessing before cross-validation. The raw training
-        # split is passed to a pipeline so each CV fold learns its own
-        # imputer and optional resampler.
-        X_train, X_test, y_train, y_test = _split_raw_tuning_data(X, y, params)
+        partitions, settings, counts, folds = _modelbench_inputs(processed_data, params, tuning=True)
+        X_train, _, y_train, _ = partitions
 
         base_model = get_models().get(model_name)
         param_grid = get_tuning_param_grids().get(model_name)
@@ -3657,77 +3737,76 @@ def run_tuning_task(task_id, session_data, params):
         if base_model is None or not param_grid: 
             raise ValueError(f"Tuning config not found for {model_name}.")
 
-        tuning_estimator, tuning_grid = _build_tuning_pipeline(base_model, param_grid, params, y_train)
+        tuning_estimator, tuning_grid = _build_tuning_pipeline(
+            base_model, param_grid, settings, y_train, folds,
+            one_hot=processed_data.get("preprocessing", {}).get("one_hot"),
+        )
+        search = {}
+        indices = None
+        if isinstance(base_model, KNeighborsClassifier):
+            limit = min(_neighbor_capacity(y_train.iloc[train], settings) for train, _ in folds)
+            eligible, indices, rejected = [], [], []
+            for index, candidate in enumerate(ParameterGrid(tuning_grid)):
+                if candidate.get("model__n_neighbors", base_model.n_neighbors) > limit:
+                    rejected.append({"index": index, "status": "CANDIDATE_FAILED", "cv_score": None,
+                                     "reason": "INSUFFICIENT_NEIGHBORS"})
+                else:
+                    indices.append(index)
+                    eligible.append({key: [value] for key, value in candidate.items()})
+            if not eligible:
+                return _modelbench_failure(task_id, ModelBenchError(
+                    "ALL_CANDIDATES_FAILED", "No neighbor count is feasible across all folds."
+                ), failed_candidates=rejected)
+            tuning_grid = eligible
+            search["failed_candidates"] = rejected
         grid_search = GridSearchCV(
             estimator=tuning_estimator,
             param_grid=tuning_grid,
-            cv=3,
+            cv=folds,
             n_jobs=-1,
             verbose=2,
             scoring='f1_weighted',
-            refit=True,
+            refit=lambda results: _select_modelbench_candidate(results, search, indices),
+            error_score=np.nan,
         )
-        grid_search.fit(X_train, y_train)
-
+        try:
+            grid_search.fit(X_train, y_train)
+        except ModelBenchError as exc:
+            return _modelbench_failure(task_id, exc, **search)
+        except ValueError as exc:
+            # sklearn raises before invoking the selector when every fit fails.
+            if "cv_score" not in search and "fits failed" in str(exc):
+                # KNN preflight may have removed entries from the original grid.
+                attempted = indices if indices is not None else range(len(ParameterGrid(tuning_grid)))
+                failures = search.setdefault("failed_candidates", [])
+                failures.extend(
+                    {"index": index, "status": "CANDIDATE_FAILED", "cv_score": None, "reason": "CV_FIT_FAILED"}
+                    for index in attempted
+                )
+                failures.sort(key=lambda item: item["index"])
+                return _modelbench_failure(task_id, ModelBenchError(
+                    "ALL_CANDIDATES_FAILED", "Every cross-validation fit failed. Check the data and model settings."
+                ), **search)
+            raise
+        if not np.isfinite(search.get("cv_score", np.nan)):
+            raise ModelBenchError("NO_FINITE_SELECTION_SCORE", "No candidate has a finite score across all three folds.")
         best_model = grid_search.best_estimator_
-        fitted_model = best_model.named_steps['model']
-        tuned_model_filename = f'tuned_model_{model_name}.pkl'
-        joblib.dump(best_model, os.path.join(model_folder, tuned_model_filename))
-        
-        y_pred = best_model.predict(X_test)
-        y_pred_proba = best_model.predict_proba(X_test)[:, 1] if hasattr(best_model, 'predict_proba') else None
-        
-        fi_data = None
-        if hasattr(fitted_model, 'feature_importances_'):
-            indices = np.argsort(fitted_model.feature_importances_)[-20:]
-            fi_data = {'features': [X_train.columns[i] for i in indices], 'importances': fitted_model.feature_importances_[indices].tolist()}
-
+        fitted_policy = preprocessing.fitted_settings(best_model, settings, counts, SEED, tuning=True)
         best_params = {
             name.removeprefix('model__'): value
             for name, value in grid_search.best_params_.items()
         }
 
-        report_dict = classification_report(y_test, y_pred, output_dict=True, target_names=['Inactive', 'Active'])
-        report_dict.update(calculate_classification_metrics(y_test, y_pred))
-        metadata_filename, artifact_metadata = _write_model_artifact_metadata(
-            model_folder,
-            tuned_model_filename,
-            model_name=model_name,
-            artifact_kind="tuned_model",
-            feature_names=X_train.columns,
-            train_rows=len(X_train),
-            test_rows=len(X_test),
-            hyperparameters=best_params,
-            metrics=report_dict,
-            preprocessing={
-                "imputer_strategy": _get_imputer_strategy(params),
-                "resampling": bool(params.get("use_resampling")),
-                "fit_scope": "inside_each_cv_training_fold",
-                "cv_folds": 3,
-                "selection_score": "f1_weighted",
-                "persisted_in_model_pipeline": True,
-            },
+        tuned_results_data = _publish_modelbench(
+            best_model, model_folder, model_name, partitions, fitted_policy, best_params, search=search,
         )
-        
-        tuned_results_data = {
-            'model_name': model_name,
-            'metrics': report_dict,
-            'plots': {'cm': confusion_matrix(y_test, y_pred).tolist(), 
-                      'roc': {'fpr': roc_curve(y_test, y_pred_proba)[0].tolist(), 'tpr': roc_curve(y_test, y_pred_proba)[1].tolist(), 'auc': roc_auc_score(y_test, y_pred_proba)} if y_pred_proba is not None else None,
-                      'fi': fi_data},
-            'best_params': best_params,
-            'download_path': tuned_model_filename,
-            'metadata_path': metadata_filename,
-            'artifact_metadata': artifact_metadata,
-        }
-        
-        tasks.update(task_id, status='complete', result=tuned_results_data)
+        tasks.update(task_id, status="complete", run_status=tuned_results_data["status"], result=tuned_results_data)
 
     except Exception as e:
         tb = traceback.format_exc()
         app_logger.error(f"Tuning Task {task_id} failed: {tb}")
         training_logger.error(f"Tuning Task {task_id} failed with traceback: {tb}")
-        tasks.update(task_id, status='error', error=str(e))
+        _modelbench_failure(task_id, e)
 
 
 def _validate_anonymous_training_options(params):
@@ -3761,6 +3840,21 @@ def _validate_anonymous_training_options(params):
     return None
 
 
+def _resolve_fit_data(params):
+    """Check the session, owner and explicit choices before submitting either job."""
+    data_id = session.get("data_id")
+    if "data_id" in params and (not params["data_id"] or params["data_id"] != data_id):
+        return None, (jsonify(error="The requested training data is stale or not owned by this session. Process the data again."), 403)
+    processed_data = _get_owned_processed_data(data_id)
+    if not processed_data:
+        return None, (jsonify(error="No processed data found. Please process data first."), 400)
+    try:
+        params.update(preprocessing.resolve(params, processed_data.get("preprocessing")))
+    except ValueError as exc:
+        return None, (jsonify(error=str(exc)), 400)
+    return processed_data, None
+
+
 @app.route('/train', methods=['POST'])
 @app.route('/api/training/train', methods=['POST'])
 @limiter.shared_limit(lambda: CORE_ANONYMOUS_LIMITS["training"], "modelbench-runs", exempt_when=_is_signed_in)
@@ -3772,13 +3866,9 @@ def train_model():
     params = request.get_json(silent=True)
     if not isinstance(params, dict):
         return jsonify({"error": "Request body must contain a JSON object."}), 400
-    requested_data_id = params.get('data_id')
-    data_id = session.get('data_id')
-    if requested_data_id is not None and requested_data_id != data_id:
-        return jsonify({"error": "The requested training data is not owned by this session."}), 403
-    processed_data = _get_owned_processed_data(data_id)
-    if not processed_data:
-        return jsonify({"error": "No processed data found. Please process data first."}), 400
+    processed_data, error = _resolve_fit_data(params)
+    if error:
+        return error
     if not _is_signed_in():
         options_error = _validate_anonymous_training_options(params)
         if options_error:
@@ -3808,9 +3898,9 @@ def tune_hyperparameters():
     params = request.get_json(silent=True)
     if not isinstance(params, dict):
         return jsonify({"error": "Request body must contain a JSON object."}), 400
-    processed_data = _get_owned_processed_data(session.get('data_id'))
-    if not processed_data:
-        return jsonify({"error": "No processed data found. Please process data first."}), 400
+    processed_data, error = _resolve_fit_data(params)
+    if error:
+        return error
     owner_id = _get_task_owner_id()
     session_data_copy = {'processed_data': processed_data, 'owner_id': owner_id}
     task_id = str(uuid.uuid4())
@@ -3834,7 +3924,7 @@ def get_task_status(task_id):
     
     # Use the custom JSON encoder to handle numpy types in the response
     public_task = {key: value for key, value in task.items() if key not in {'owner_id', 'kind'}}
-    return Response(json.dumps(public_task, cls=NumpyJSONEncoder), mimetype='application/json')
+    return Response(json.dumps(public_task, cls=NumpyJSONEncoder, allow_nan=False), mimetype='application/json')
 
 @app.route('/update-session-data', methods=['POST'])
 def update_session_data():
@@ -3958,7 +4048,7 @@ def download_tuned_model():
 def download_base_report():
     model_name = request.args.get('model_name')
     report_data = session.get('report_data', {}).get(model_name)
-    if not report_data:
+    if not report_data or report_data.get('error'):
         return "Report data not found.", 404
     html = generate_html_report("Base Model Report", model_name, report_data, 'hyperparameters')
     return Response(html, mimetype='text/html', headers={"Content-disposition": f"attachment; filename=base_report_{model_name}.html"})
@@ -3967,7 +4057,7 @@ def download_base_report():
 def download_tuning_report():
     model_name = request.args.get('model_name')
     tuning_data = session.get('tuning_results', {}).get(model_name)
-    if not tuning_data:
+    if not tuning_data or tuning_data.get('error'):
         return "Tuning data not found.", 404
     html = generate_html_report("Tuning Report", model_name, tuning_data, 'best_params')
     return Response(html, mimetype='text/html', headers={"Content-disposition": f"attachment; filename=tuning_report_{model_name}.html"})

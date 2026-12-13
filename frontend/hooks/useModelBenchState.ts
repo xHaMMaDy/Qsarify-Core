@@ -1,6 +1,6 @@
 "use client"
 
-import { useState, useCallback } from 'react'
+import { useState, useCallback, useRef } from 'react'
 
 // Types
 interface Toast {
@@ -46,7 +46,7 @@ const initialState = {
   useOneHot: true,
   oneHotDropFirst: false,
   useFingerprints: true,
-  fpType: 'morgan',
+  fpType: 'Morgan',
   fpRadius: 2,
   fpNbits: 2048,
   usePhyschem: true,
@@ -93,19 +93,51 @@ const initialState = {
   changelogContent: ''
 }
 
+const featureKeys = new Set<keyof typeof initialState>([
+  'combineStrategy', 'useOneHot', 'oneHotDropFirst', 'useFingerprints',
+  'fpType', 'fpRadius', 'fpNbits', 'usePhyschem', 'selectedDescriptors',
+  'missingStrategy', 'useResampling',
+])
+
 export function useModelBenchState() {
   const [state, setState] = useState(initialState)
   
+  // Reject late process and polling responses after a dataset or feature change.
+  const revision = useRef(0)
+  const trackDataset = useCallback(() => {
+    const current = revision.current
+    return () => revision.current === current
+  }, [])
+
+  const invalidateDataset = useCallback(() => {
+    revision.current++
+    setState(prev => ({
+      ...prev,
+      dataId: null,
+      processSummary: null,
+      enabledTabs: prev.enabledTabs.filter(tab => tab <= 2),
+      activeTab: Math.min(prev.activeTab, 2),
+      trainingResults: null,
+      trainingTaskId: null,
+      isTraining: false,
+      activeReportTab: 'overview',
+      tuningStatus: {},
+      tuningResults: {},
+      activeTuningTab: null,
+    }))
+  }, [])
+
   // Generic state update function
   const updateState = useCallback(<K extends keyof typeof initialState>(
     key: K,
     value: typeof initialState[K] | ((prev: typeof initialState[K]) => typeof initialState[K])
   ) => {
+    if (featureKeys.has(key)) invalidateDataset()
     setState(prev => ({
       ...prev,
       [key]: typeof value === 'function' ? (value as Function)(prev[key]) : value
     }))
-  }, [])
+  }, [invalidateDataset])
   
   // Update multiple state values at once
   const updateMultipleState = useCallback((updates: Partial<typeof initialState>) => {
@@ -255,6 +287,7 @@ export function useModelBenchState() {
   
   // Reset functions
   const resetSession = useCallback(() => {
+    revision.current++
     setState(initialState)
   }, [])
   
@@ -284,6 +317,8 @@ export function useModelBenchState() {
     ...state,
     
     // Actions
+    invalidateDataset,
+    trackDataset,
     updateState,
     updateMultipleState,
     enableTab,

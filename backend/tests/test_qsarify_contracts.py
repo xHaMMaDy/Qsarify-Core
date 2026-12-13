@@ -834,13 +834,13 @@ def test_modelbench_groups_canonical_structure_within_protein(tmp_path, monkeypa
         })
     assert response.status_code == 200
     body = response.get_json()
-    assert body["summary"]["processed_shape"] == [2, 10 if one_hot else 8]
+    assert body["summary"]["processed_shape"] == [2, 9 if one_hot else 8]
     assert body["summary"]["activity_curation"]["conflicting_duplicate_groups"] == 0
     data = qsarify_app.processed_data_store[body["data_id"]]["processed_data"]
     assert json.loads(data["y"])["data"] == expected_labels
     if one_hot:
-        features = pd.read_json(io.StringIO(data["X"]), orient="split")
-        assert features[[f"protein_id_{first}", f"protein_id_{second}"]].values.tolist() == [[1, 0], [0, 1]]
+        features = pd.read_json(io.StringIO(data["X"]), orient="split", dtype=False)
+        assert features["protein_id"].tolist() == [first, second]
 
 
 def test_modelbench_conflicting_mixed_upload_counts_exclusion_before_features(tmp_path, monkeypatch):
@@ -910,7 +910,7 @@ def test_modelbench_mixed_upload_reconciles_numeric_protein_id(tmp_path, monkeyp
     assert body["summary"]["processed_shape"] == [1, 9]
     data = qsarify_app.processed_data_store[body["data_id"]]["processed_data"]
     assert json.loads(data["y"])["data"] == [1]
-    assert "protein_id_T2" in json.loads(data["X"])["columns"]
+    assert json.loads(data["X"])["data"][0][0] == "T2"
 
 
 @pytest.fixture
@@ -949,11 +949,11 @@ def test_modelbench_preserves_literal_na_and_null_target_ids(modelbench_client, 
     assert response.status_code == 200
     payload = response.get_json()
     assert payload["summary"]["activity_curation"]["conflicting_duplicate_groups"] == 0
-    assert payload["summary"]["processed_shape"] == [3, 10 if one_hot else 8]
+    assert payload["summary"]["processed_shape"] == [3, 9 if one_hot else 8]
     data = qsarify_app.processed_data_store[payload["data_id"]]["processed_data"]
     assert json.loads(data["y"])["data"] == [1, 0, 1]
     if one_hot:
-        assert json.loads(data["X"])["columns"][:2] == ["protein_id_NA", "protein_id_NULL"]
+        assert [row[0] for row in json.loads(data["X"])["data"]] == ["NA", "NULL", "NA"]
 
 
 @pytest.mark.parametrize("mixed", [False, True], ids=["measured", "mixed"])
@@ -1040,7 +1040,7 @@ def test_modelbench_reconciles_class_only_audit_fixture_before_split(modelbench_
     assert audit["duplicate_rows_collapsed"] == (0 if multiple_targets else 1)
     assert audit["conflicting_duplicate_groups"] == (0 if multiple_targets else 1)
     assert audit["conflicting_duplicate_rows"] == (0 if multiple_targets else 2)
-    assert summary["processed_shape"] == ([10, 34] if multiple_targets else [7, 33])
+    assert summary["processed_shape"] == [10 if multiple_targets else 7, 33]
 
     expected = {
         ("A", "CCO"): 1, ("A", "CCOC"): 1, ("A", "CCC"): 1,
@@ -1058,7 +1058,7 @@ def test_modelbench_reconciles_class_only_audit_fixture_before_split(modelbench_
         observed = set()
         for index, row in features.iterrows():
             parent = parents[index]
-            target = row.filter(like="protein_id_").idxmax().removeprefix("protein_id_")
+            target = row["protein_id"]
             pair = (target, parent)
             assert pair not in observed
             assert classes[index] == expected[pair]
@@ -1093,7 +1093,7 @@ def test_modelbench_reconciles_class_only_across_files(modelbench_client, strate
     assert response.status_code == 200
     payload = response.get_json()
     summary = payload["summary"]
-    assert summary["processed_shape"] == [2, 2]
+    assert summary["processed_shape"] == [2, 1]
     audit = summary["activity_curation"]
     assert audit["input_rows"] == 8
     assert audit["legacy_label_aliases_normalized"] == 3
@@ -1106,7 +1106,7 @@ def test_modelbench_reconciles_class_only_across_files(modelbench_client, strate
     X = pd.read_json(io.StringIO(stored["X"]), orient="split")
     y = pd.read_json(io.StringIO(stored["y"]), orient="split", typ="series")
     assert X.index.equals(y.index)
-    assert dict(zip(X.idxmax(axis=1), y, strict=True)) == {"category_one": 1, "category_two": 0}
+    assert dict(zip(X["category"], y, strict=True)) == {"one": 1, "two": 0}
 
 
 def test_modelbench_reports_all_conflicting_class_only_rows(modelbench_client, monkeypatch):
@@ -1119,7 +1119,7 @@ def test_modelbench_reports_all_conflicting_class_only_rows(modelbench_client, m
     def unexpected_feature(*args, **kwargs):
         pytest.fail("Feature construction began without any reconciled rows")
 
-    monkeypatch.setattr(qsarify_app, "OneHotEncoder", unexpected_feature)
+    monkeypatch.setattr(qsarify_app.preprocessing, "OneHotEncoder", unexpected_feature)
     response = modelbench_client.post("/api/training/process-data", json={
         "use_one_hot": True, "one_hot_column": "category",
     })
