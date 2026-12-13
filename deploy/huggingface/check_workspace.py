@@ -23,6 +23,10 @@ class CheckFailure(Exception):
     pass
 
 
+class CheckInconclusive(Exception):
+    pass
+
+
 def checked(response, label, expected):
     if response.status_code not in expected:
         try:
@@ -35,6 +39,26 @@ def checked(response, label, expected):
             code = code or detail
         raise CheckFailure(f"{label}: HTTP {response.status_code}, code {code}")
     return response
+
+
+def require_staging_start(response, run_id):
+    # A shared poller can claim the row before either the Next.js or Flask check.
+    body = response.json()
+    if response.status_code == 409:
+        message = str(body.get("error", "")).removesuffix(".")
+        claimed_states = ("validating", "training", "evaluating", "ready_for_review", "completed")
+        if message in {f"Training run is already {state}" for state in claimed_states}:
+            raise CheckInconclusive("Staging /execute HTTP 409: run already claimed on the shared queue")
+        checked(response, "Staging /execute", {202})
+    run = body.get("run") or {}
+    if run.get("id") != run_id:
+        raise CheckFailure("Staging /execute returned a missing or mismatched run ID")
+    if run.get("already_running") is True or (run.get("status") == "queued" and "started" not in run):
+        raise CheckInconclusive("Staging /execute HTTP 202: no direct start confirmed on the shared queue")
+    if run.get("started") is not True or run.get("status") != "queued":
+        raise CheckFailure("Unexpected staging /execute response")
+    # The thread still has to win the atomic claim. Check the durable result below.
+    print("Staging /execute HTTP 202 confirmed a new thread for this run.", flush=True)
 
 
 def check(production):
@@ -85,24 +109,30 @@ def check(production):
             for index, smiles in enumerate(("C1CCCCC1", "CC1CCCCC1", "c1ccccc1", "Cc1ccccc1",
                                             "C1COC1", "CC1COC1", "C1CC1", "CC1CC1", "CCO", "CCN"))
         ]
-        def train(rows, *, expect_conflict=False):
+        def train(rows, *, version, expect_conflict=False):
             nonlocal run_id
             dataset = create("ti_training_datasets", workspace_id=workspace, workspace_target_id=target,
-                             status="ready_for_training", record_count=len(rows), records=rows, curated_records=rows)
+                             dataset_version=version, status="ready_for_training", record_count=len(rows),
+                             records=rows, curated_records=rows)
             response = app("POST", base + "/training-runs", expected=(202,), payload={
                 "confirm_training": True, "dataset_ids": [dataset], "task_type": "classification",
                 "architecture": "separate_models", "model_names": ["random_forest"],
             }).json()
             run_id = response["run"]["id"]
             run_endpoint = f"{base}/training-runs/{run_id}"
-            print("Authenticated Workspace created a durable queued training run.", flush=True)
+            print(f"Authenticated Workspace queued training for dataset version {version}.", flush=True)
             if not production:
-                app("POST", run_endpoint + "/execute", expected=(202, 409))
+                execution = app("POST", run_endpoint + "/execute", expected=(202, 409))
+                require_staging_start(execution, run_id)
             deadline = monotonic() + 135
             while monotonic() < deadline:
                 run = app("GET", run_endpoint).json()["run"]
+                if run.get("id") != run_id or run.get("dataset_ids") != [dataset]:
+                    raise CheckFailure("Training status does not match the submitted run and dataset")
                 if run["status"] == "failed" and expect_conflict:
-                    if "scaffold" not in str(run.get("last_error")).lower() or run.get("artifact_ids"):
+                    mismatch = (f"Dataset {dataset}: Record 1: Scaffold mismatch for curated parent "
+                                "'C1CCCCC1': expected 'C1CCCCC1', got 'c1ccccc1'")
+                    if run.get("last_error") != mismatch or run.get("artifact_ids"):
                         raise CheckFailure("Conflicting keys failed for an unrelated reason or exposed a model")
                     print("Conflicting scaffold rejected before artifact registration.", flush=True)
                     return run
@@ -118,8 +148,9 @@ def check(production):
                 sleep(4)
             raise CheckFailure("Training did not reach review state in 135 seconds")
 
-        train([{**records[0], "scaffold": "c1ccccc1"}, *records[1:]], expect_conflict=True)
-        run = train(records)
+        # Dataset versions are unique per workspace target.
+        train([{**records[0], "scaffold": "c1ccccc1"}, *records[1:]], version=1, expect_conflict=True)
+        run = train(records, version=2)
         artifact_id, = run["artifact_ids"]
         artifact = rest("GET", "ti_model_artifacts", params={
             "id": f"eq.{artifact_id}", "user_id": f"eq.{uid}",
@@ -150,17 +181,29 @@ def check(production):
             raise CheckFailure("Downloaded manifest checksum differs from the registry")
         if hashlib.sha256(owner.content).hexdigest() != artifact["manifest"].get("manifest_sha256"):
             raise CheckFailure("Owner sidecar differs from the registered digest")
+        split = manifest.get("scaffold_split") or {}
+        if (split.get("schema_version") != "workspace-scaffold-split-v1" or split.get("seed") != 13
+                or split != artifact["manifest"].get("scaffold_split") or manifest.get("scaffold_count") != 5):
+            raise CheckFailure("Missing or inconsistent five-scaffold split provenance")
         fitted = [row["curated_smiles"] for row in manifest["fitted_reference_rows"]]
         scaffolds = ["C1CCCCC1", "c1ccccc1", "C1COC1", "C1CC1", "__acyclic__"]
         expected = {row["smiles"]: scaffolds[i // 2] for i, row in enumerate(records)}
-        if any(row["scaffold"] != expected[row["curated_smiles"]] for row in manifest["fitted_reference_rows"]):
+        if any(row["scaffold"] != expected.get(row["curated_smiles"]) for row in manifest["fitted_reference_rows"]):
             raise CheckFailure("Stored scaffold does not match the curated parent")
-        if {expected[s] for s in fitted} & {expected[s] for s in set(expected) - set(fitted)}:
-            raise CheckFailure("Scaffold overlap between fitted and held-out rows")
         queries = [row["smiles"] for row in records]
-        if (len(set(fitted)) != 8 or not set(fitted) < set(queries)
+        if (len(fitted) != 8 or len(set(fitted)) != 8 or not set(fitted) < set(queries)
                 or manifest["fitted_reference"]["target_counts"] != {"synthetic-qa": 8}):
             raise CheckFailure("Unexpected fitted membership for the five-scaffold fixture")
+        if {expected[s] for s in fitted} & {expected[s] for s in set(expected) - set(fitted)}:
+            raise CheckFailure("Scaffold overlap between fitted and held-out rows")
+        group_keys = sorted(scaffolds)
+        assignments = [
+            {"record_index": i, "scaffold_group": group_keys.index(expected[smiles]),
+             "partition": "fitted" if smiles in fitted else "test"}
+            for i, smiles in enumerate(queries)
+        ]
+        if manifest.get("split_assignments") != assignments:
+            raise CheckFailure("Owner split assignments disagree with fixture groups or fitted membership")
         results = app("POST", base + f"/deployments/{created['id']}/predict", payload={"smiles": queries}).json()["results"]
         if len(results) != len(queries):
             raise CheckFailure("The worker omitted prediction rows")
@@ -221,6 +264,9 @@ if __name__ == "__main__":
     args = parser.parse_args()
     try:
         check(args.production)
+    except CheckInconclusive as exc:
+        print(f"INCONCLUSIVE: {exc}. Rerun the staging check.", flush=True)
+        raise SystemExit(2)
     except CheckFailure as exc:
         print(str(exc), flush=True)
         raise SystemExit(1)
