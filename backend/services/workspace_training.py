@@ -2,10 +2,13 @@
 
 from __future__ import annotations
 
+import base64
+import binascii
 import hashlib
 import json
-import os
 import uuid
+from collections import Counter
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Mapping
 
@@ -17,12 +20,14 @@ from rdkit.Chem.Scaffolds import MurckoScaffold
 from sklearn.ensemble import ExtraTreesClassifier, ExtraTreesRegressor, HistGradientBoostingClassifier, HistGradientBoostingRegressor, RandomForestClassifier, RandomForestRegressor
 from sklearn.linear_model import LinearRegression, LogisticRegression
 from sklearn.metrics import accuracy_score, balanced_accuracy_score, f1_score, matthews_corrcoef, mean_absolute_error, mean_squared_error, precision_score, r2_score, recall_score, average_precision_score, roc_auc_score
-from sklearn.model_selection import GroupShuffleSplit
+from sklearn.model_selection import GroupShuffleSplit, train_test_split
 from sklearn.pipeline import Pipeline
 from scipy import sparse
 from sklearn.preprocessing import StandardScaler
 from sklearn.neural_network import MLPClassifier, MLPRegressor
 from sklearn.svm import SVC, SVR
+
+from .applicability_domain import AD_STATUS_BORDERLINE, AD_STATUS_OUT_OF_DOMAIN, similarity_status
 
 try:
     import xgboost as xgb
@@ -33,10 +38,20 @@ MODEL_NAMES = {"linear_regression", "logistic_regression", "random_forest", "ext
 DESCRIPTOR_NAMES = ["NumAtoms", "AtomicNumberSum", "NumHeavyAtoms", "NumBonds", "NumRings"]
 FINGERPRINT_RADIUS = 3
 FINGERPRINT_BITS = 2048
+FEATURE_SCHEMA = {"fingerprint": {"radius": FINGERPRINT_RADIUS, "bits": FINGERPRINT_BITS}, "descriptor_names": DESCRIPTOR_NAMES}
+FITTED_REFERENCE_VERSION = "workspace-fitted-reference-v2"
+REFERENCE_FEATURE_LAYOUT = {
+    "blocks": ["morgan_bits", "target_one_hot_if_pooled", "descriptors"],
+    "fingerprint_encoding": "base64-rdkit-binary-text",
+    "fingerprint_chirality": False,
+}
 
 
-def _features(records: list[Mapping[str, Any]], *, pooled: bool, task_type: str) -> tuple[np.ndarray, list[Any], np.ndarray, np.ndarray, list[str]]:
-    rows: list[list[float]] = []
+def _features(
+    records: list[Mapping[str, Any]], *, pooled: bool, task_type: str,
+    eligible_rows: list[Mapping[str, Any]] | None = None,
+) -> tuple[np.ndarray, list[Any], np.ndarray, np.ndarray, list[str]]:
+    rows: list[np.ndarray] = []
     labels: list[Any] = []
     scaffolds: list[str] = []
     targets: list[str] = []
@@ -65,8 +80,13 @@ def _features(records: list[Mapping[str, Any]], *, pooled: bool, task_type: str)
         fp = AllChem.GetMorganFingerprintAsBitVect(mol, radius=FINGERPRINT_RADIUS, nBits=FINGERPRINT_BITS)
         descriptor_values = [float(mol.GetNumAtoms()), float(sum(atom.GetAtomicNum() for atom in mol.GetAtoms())), float(mol.GetNumHeavyAtoms()), float(mol.GetNumBonds()), float(mol.GetRingInfo().NumRings())]
         one_hot = [1.0 if str(row.get("target_identity") or row.get("target_key") or "") == target else 0.0 for target in target_vocabulary] if pooled else []
-        rows.append([float(bit) for bit in fp] + one_hot + descriptor_values)
+        fingerprint_values = np.asarray(fp, dtype=np.float32)
+        remaining_values = np.asarray(one_hot + descriptor_values, dtype=np.float32)
+        rows.append(np.concatenate((fingerprint_values, remaining_values)))
         labels.append(label)
+        if eligible_rows is not None:
+            parent = row.get("curated_smiles") or Chem.MolToSmiles(mol)
+            eligible_rows.append({"curated_smiles": parent, "workspace_target_id": row.get("workspace_target_id")})
         scaffold_value = row.get("scaffold")
         if not scaffold_value:
             try:
@@ -78,6 +98,146 @@ def _features(records: list[Mapping[str, Any]], *, pooled: bool, task_type: str)
     if not rows:
         raise ValueError("No valid prepared records remain for training")
     return np.asarray(rows, dtype=np.float32), labels, np.asarray(scaffolds), np.asarray(targets), target_vocabulary
+
+
+def _fitted_reference_rows(
+    X: np.ndarray, labels: list[Any], groups: np.ndarray, targets: np.ndarray,
+    eligible_rows: list[Mapping[str, Any]], train_idx: np.ndarray,
+) -> list[dict[str, Any]]:
+    fingerprint_bytes = np.packbits(X[train_idx, :FINGERPRINT_BITS].astype(np.uint8), axis=1, bitorder="little")
+    occurrences: Counter[str] = Counter()
+    references = []
+    for index, packed in zip(train_idx, fingerprint_bytes, strict=True):
+        source = eligible_rows[index]
+        parent = source["curated_smiles"]
+        target = str(targets[index])
+        scaffold = str(groups[index])
+        identity = [target, source["workspace_target_id"], parent, labels[index], scaffold]
+        digest = hashlib.sha256(json.dumps(identity, separators=(",", ":")).encode("utf-8")).hexdigest()
+        occurrences[digest] += 1
+        references.append({
+            "row_id": f"{digest}:{occurrences[digest]}",
+            "curated_smiles": parent,
+            "target_identity": target,
+            "workspace_target_id": source["workspace_target_id"],
+            "scaffold": scaffold,
+            "fingerprint": base64.b64encode(packed.tobytes()).decode("ascii"),
+            "descriptors": X[index, -len(DESCRIPTOR_NAMES):].tolist(),
+        })
+    return references
+
+
+class WorkspaceReferenceUnavailable(ValueError):
+    """The selected artifact has no compatible fitted-reference manifest."""
+
+
+@dataclass
+class WorkspaceFittedReferences:
+    fingerprints: list[DataStructs.ExplicitBitVect]
+    target_counts: dict[str, int]
+    pooled: bool
+
+    @property
+    def scope(self) -> str:
+        return "pooled" if self.pooled else "target_specific"
+
+    def resolve_target(self, target_identity: str | None) -> str:
+        if target_identity is None:
+            if self.pooled:
+                raise ValueError("target_identity is required for pooled prediction")
+            return next(iter(self.target_counts))
+        if target_identity not in self.target_counts:
+            raise ValueError(f"Unknown target identity '{target_identity}' for this Workspace model")
+        return target_identity
+
+    def assess(self, smiles: str, target_identity: str) -> dict[str, Any]:
+        molecule = Chem.MolFromSmiles(smiles)
+        query = AllChem.GetMorganFingerprintAsBitVect(molecule, radius=FINGERPRINT_RADIUS, nBits=FINGERPRINT_BITS)
+        # The previous prediction scorer defined an empty union as zero.
+        maximum = max(DataStructs.BulkTanimotoSimilarity(query, self.fingerprints)) if query.GetNumOnBits() else 0.0
+        return {
+            "max_similarity": maximum,
+            "status": similarity_status(maximum),
+            "reference_scope": self.scope,
+            "reference_count": len(self.fingerprints),
+            "fitted_target_count": self.target_counts[target_identity],
+        }
+
+
+def load_workspace_fitted_references(path: Path, artifact: Mapping[str, Any]) -> WorkspaceFittedReferences:
+    """Read the owner-scoped sidecar and verify its registration before scoring."""
+    missing = "Fitted applicability-domain references are unavailable. Retrain and redeploy this Workspace model to migrate it."
+    incompatible = "Fitted applicability-domain references are incompatible. Restore the registered manifest or retrain and redeploy this Workspace model."
+    registered = artifact.get("manifest")
+    if not isinstance(registered, Mapping) or "fitted_reference" not in registered:
+        raise WorkspaceReferenceUnavailable(missing)
+    sidecar = path.with_suffix(path.suffix + ".manifest.json")
+    try:
+        if sidecar.is_symlink():
+            raise WorkspaceReferenceUnavailable(incompatible)
+        contents = sidecar.read_bytes()
+    except OSError as exc:
+        raise WorkspaceReferenceUnavailable(missing) from exc
+    if hashlib.sha256(contents).hexdigest() != registered.get("manifest_sha256"):
+        raise WorkspaceReferenceUnavailable(incompatible)
+    try:
+        manifest = json.loads(contents)
+        summary = manifest["fitted_reference"]
+        rows = manifest["fitted_reference_rows"]
+        vocabulary = artifact["target_vocabulary"]
+        model_card = artifact.get("model_card") or {}
+        pooled = artifact["architecture"] == "pooled_multitarget"
+        if (
+            manifest["schema_version"] != "workspace-model-v2"
+            or manifest["model_file"] != path.name
+            or not artifact.get("checksum_sha256")
+            or manifest["model_sha256"] != artifact["checksum_sha256"]
+            or manifest["architecture"] != artifact["architecture"]
+            or manifest["task_type"] != artifact["task_type"]
+            or manifest["model_family"] != artifact["model_family"]
+            or manifest["target_vocabulary"] != vocabulary
+            or manifest["feature_schema"] != FEATURE_SCHEMA
+            or model_card.get("feature_schema") != FEATURE_SCHEMA
+            or summary != registered["fitted_reference"]
+            or summary["schema_version"] != FITTED_REFERENCE_VERSION
+            or summary["feature_layout"] != REFERENCE_FEATURE_LAYOUT
+            or summary["membership"] != "parameter_optimization"
+            or type(summary["internal_validation_records"]) is not int
+            or summary["internal_validation_records"] < 0
+            or summary["outer_training_records"] != manifest["training_records"] + summary["internal_validation_records"]
+            or not isinstance(rows, list)
+            or not rows
+            or len(rows) != manifest["training_records"]
+        ):
+            raise WorkspaceReferenceUnavailable(incompatible)
+        target_counts = dict.fromkeys(vocabulary, 0)
+        row_ids = set()
+        fingerprints = []
+        for row in rows:
+            if any(not isinstance(row[key], str) or not row[key] for key in ("row_id", "curated_smiles", "target_identity", "scaffold")):
+                raise WorkspaceReferenceUnavailable(incompatible)
+            descriptors = row["descriptors"]
+            packed = base64.b64decode(row["fingerprint"], validate=True)
+            if (
+                row["row_id"] in row_ids
+                or len(packed) != FINGERPRINT_BITS // 8
+                or not isinstance(descriptors, list)
+                or len(descriptors) != len(DESCRIPTOR_NAMES)
+                or not all(isinstance(value, (int, float)) and np.isfinite(value) for value in descriptors)
+                or (pooled and row["target_identity"] not in target_counts)
+            ):
+                raise WorkspaceReferenceUnavailable(incompatible)
+            row_ids.add(row["row_id"])
+            target = row["target_identity"]
+            target_counts[target] = target_counts.get(target, 0) + 1
+            fingerprints.append(DataStructs.CreateFromBinaryText(packed))
+        if target_counts != summary["target_counts"] or (not pooled and len(target_counts) != 1):
+            raise WorkspaceReferenceUnavailable(incompatible)
+    except WorkspaceReferenceUnavailable:
+        raise
+    except (AttributeError, KeyError, TypeError, ValueError, OverflowError, binascii.Error) as exc:
+        raise WorkspaceReferenceUnavailable(incompatible) from exc
+    return WorkspaceFittedReferences(fingerprints, target_counts, pooled)
 
 
 def build_workspace_prediction_features(
@@ -160,6 +320,50 @@ def _models(task_type: str) -> dict[str, Any]:
     return models
 
 
+def _fit_candidate(estimator, features, labels, train_idx):
+    """Fit normally and recover the ordered rows used for parameter updates."""
+    positions = np.arange(len(train_idx))
+    if isinstance(estimator, (MLPClassifier, MLPRegressor)) and (
+        estimator.early_stopping and estimator.solver in {"adam", "sgd"}
+    ):
+        fit_stochastic = estimator._fit_stochastic
+        optimization_positions = None
+
+        def fit_with_membership(X, y, *args, **kwargs):
+            nonlocal optimization_positions
+            # sklearn splits after weight initialization has advanced this RNG.
+            split_rng = np.random.RandomState()
+            split_rng.set_state(estimator._random_state.get_state())
+            stratify = y if isinstance(estimator, MLPClassifier) and y.shape[1] == 1 else None
+            optimization_positions, _ = train_test_split(
+                positions, test_size=estimator.validation_fraction,
+                random_state=split_rng, stratify=stratify,
+            )
+            return fit_stochastic(X, y, *args, **kwargs)
+
+        estimator._fit_stochastic = fit_with_membership
+        try:
+            estimator.fit(features, labels)
+        finally:
+            del estimator._fit_stochastic
+        if optimization_positions is None:
+            raise RuntimeError("Unable to identify neural network optimization rows")
+        return np.asarray(train_idx)[optimization_positions]
+
+    estimator.fit(features, labels)
+    if isinstance(estimator, (HistGradientBoostingClassifier, HistGradientBoostingRegressor)) and (
+        estimator.do_early_stopping_ and estimator.validation_fraction is not None
+    ):
+        # Histogram boosting retains the seed used for its internal split.
+        optimization_positions, _ = train_test_split(
+            positions, test_size=estimator.validation_fraction,
+            random_state=estimator._random_seed,
+            stratify=labels if isinstance(estimator, HistGradientBoostingClassifier) else None,
+        )
+        return np.asarray(train_idx)[optimization_positions]
+    return train_idx
+
+
 def train_workspace_dataset(records: list[Mapping[str, Any]], *, task_type: str, architecture: str, model_names: list[str], workspace_id: str, artifact_root: str, owner_id: str | None = None) -> dict[str, Any]:
     if task_type not in {"classification", "regression"}:
         raise ValueError("task_type must be classification or regression")
@@ -167,7 +371,11 @@ def train_workspace_dataset(records: list[Mapping[str, Any]], *, task_type: str,
         raise ValueError("Training requires a confirmed separate or pooled architecture")
     if not model_names or any(name not in MODEL_NAMES for name in model_names):
         raise ValueError("Unsupported model family")
-    X, labels, groups, targets, target_vocabulary = _features(records, pooled=architecture == "pooled_multitarget", task_type=task_type)
+    pooled = architecture == "pooled_multitarget"
+    eligible_rows: list[Mapping[str, Any]] = []
+    X, labels, groups, targets, target_vocabulary = _features(
+        records, pooled=pooled, task_type=task_type, eligible_rows=eligible_rows,
+    )
     y = np.asarray(labels, dtype=float if task_type == "regression" else int)
     if len(np.unique(groups)) < 2:
         raise ValueError("At least two scaffold groups are required for scaffold-disjoint training")
@@ -180,6 +388,13 @@ def train_workspace_dataset(records: list[Mapping[str, Any]], *, task_type: str,
             break
     if train_idx is None or test_idx is None:
         raise ValueError("No scaffold-disjoint split contains both classes")
+    training_targets = set(targets[train_idx])
+    if "" in training_targets or (not pooled and len(training_targets) != 1):
+        raise ValueError("Fitted Workspace rows must identify their target and separate models require exactly one target")
+    query_fingerprints = [
+        DataStructs.CreateFromBinaryText(row.tobytes())
+        for row in np.packbits(X[test_idx, :FINGERPRINT_BITS].astype(np.uint8), axis=1, bitorder="little")
+    ]
     owner_folder = f"user_{uuid.UUID(owner_id)}" if owner_id else "legacy_workspace"
     artifact_dir = Path(artifact_root) / owner_folder / "trained-models" / f"study_{uuid.UUID(workspace_id)}"
     artifact_dir.mkdir(parents=True, exist_ok=True)
@@ -193,7 +408,25 @@ def train_workspace_dataset(records: list[Mapping[str, Any]], *, task_type: str,
         if name == "linear_regression":
             train_features = sparse.csr_matrix(train_features, dtype=np.float32)
             test_features = sparse.csr_matrix(test_features, dtype=np.float32)
-        estimator.fit(train_features, y[train_idx])
+        fitted_idx = _fit_candidate(estimator, train_features, y[train_idx], train_idx)
+        fitted_counts = Counter(str(target) for target in targets[fitted_idx])
+        fitted_counts = {target: fitted_counts[target] for target in target_vocabulary} if pooled else dict(fitted_counts)
+        validation_count = len(train_idx) - len(fitted_idx)
+        reference_rows = _fitted_reference_rows(X, labels, groups, targets, eligible_rows, fitted_idx)
+        reference_summary = {
+            "schema_version": FITTED_REFERENCE_VERSION,
+            "feature_layout": REFERENCE_FEATURE_LAYOUT,
+            "split_seed": seed,
+            "membership": "parameter_optimization",
+            "outer_training_records": len(train_idx),
+            "internal_validation_records": validation_count,
+            "target_counts": fitted_counts,
+        }
+        fitted_fingerprints = [
+            DataStructs.CreateFromBinaryText(base64.b64decode(row["fingerprint"])) for row in reference_rows
+        ]
+        similarities = [max(DataStructs.BulkTanimotoSimilarity(query, fitted_fingerprints)) for query in query_fingerprints]
+        domain_counts = Counter(map(similarity_status, similarities))
         prediction = estimator.predict(test_features)
         metrics: dict[str, float]
         if task_type == "classification":
@@ -216,23 +449,49 @@ def train_workspace_dataset(records: list[Mapping[str, Any]], *, task_type: str,
                 "r2": float(r2_score(y[test_idx], prediction)) if len(test_idx) > 1 else 0.0,
             }
             selection_score = metrics["r2"]
-        fingerprint_matrix = X[train_idx, :2048].astype(np.uint8)
-        query_fps = X[test_idx, :2048].astype(np.uint8)
-        similarities = []
-        for query in query_fps:
-            q = [int(value) for value in query]
-            similarities.append(max(DataStructs.TanimotoSimilarity(DataStructs.CreateFromBitString("".join(map(str, q))), DataStructs.CreateFromBitString("".join(map(str, row)))) for row in fingerprint_matrix))
         artifact_name = f"{name}-{task_type}-{uuid.uuid4().hex}.joblib"
         artifact_path = artifact_dir / artifact_name
         joblib.dump(estimator, artifact_path)
         checksum = hashlib.sha256(artifact_path.read_bytes()).hexdigest()
-        manifest = {"schema_version": "workspace-model-v2", "artifact_format": "joblib", "model_file": artifact_name, "model_sha256": checksum, "model_size_bytes": artifact_path.stat().st_size, "task_type": task_type, "architecture": architecture, "model_family": name, "feature_schema": {"fingerprint": {"radius": FINGERPRINT_RADIUS, "bits": FINGERPRINT_BITS}, "descriptor_names": DESCRIPTOR_NAMES}, "target_vocabulary": target_vocabulary, "training_records": int(len(train_idx)), "test_records": int(len(test_idx)), "scaffold_count": int(len(np.unique(groups)))}
+        manifest = {
+            "schema_version": "workspace-model-v2",
+            "artifact_format": "joblib",
+            "model_file": artifact_name,
+            "model_sha256": checksum,
+            "model_size_bytes": artifact_path.stat().st_size,
+            "task_type": task_type,
+            "architecture": architecture,
+            "model_family": name,
+            "feature_schema": FEATURE_SCHEMA,
+            "target_vocabulary": target_vocabulary,
+            "training_records": len(fitted_idx),
+            "test_records": int(len(test_idx)),
+            "scaffold_count": int(len(np.unique(groups))),
+            "fitted_reference": reference_summary,
+        }
         manifest_path = artifact_path.with_suffix(artifact_path.suffix + ".manifest.json")
         temporary_manifest = manifest_path.with_suffix(manifest_path.suffix + ".tmp")
-        temporary_manifest.write_text(json.dumps(manifest, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+        manifest_bytes = (json.dumps({**manifest, "fitted_reference_rows": reference_rows}, separators=(",", ":"), sort_keys=True) + "\n").encode("utf-8")
+        temporary_manifest.write_bytes(manifest_bytes)
         temporary_manifest.replace(manifest_path)
-        results[name] = {"metrics": metrics, "selection_score": selection_score, "artifact_path": str(artifact_path), "artifact_sha256": checksum, "artifact_size_bytes": artifact_path.stat().st_size, "manifest_path": str(manifest_path), "manifest": manifest, "ad": {"test_compounds": len(similarities), "mean_max_similarity": float(np.mean(similarities)) if similarities else 0.0, "out_of_domain_fraction": float(sum(value < 0.5 for value in similarities) / len(similarities)) if similarities else 1.0}}
+        results[name] = {
+            "metrics": metrics,
+            "selection_score": selection_score,
+            "artifact_path": str(artifact_path),
+            "artifact_sha256": checksum,
+            "artifact_size_bytes": artifact_path.stat().st_size,
+            "manifest_path": str(manifest_path),
+            "manifest": {**manifest, "manifest_sha256": hashlib.sha256(manifest_bytes).hexdigest()},
+            "ad": {
+                "test_compounds": len(similarities),
+                "mean_max_similarity": float(np.mean(similarities)),
+                "out_of_domain_fraction": domain_counts[AD_STATUS_OUT_OF_DOMAIN] / len(similarities),
+                "borderline_fraction": domain_counts[AD_STATUS_BORDERLINE] / len(similarities),
+                "reference_scope": "pooled" if pooled else "target_specific",
+                "fitted_target_counts": fitted_counts,
+            },
+        }
     if not results:
         raise ValueError("No model candidates were trained")
     best = max(results, key=lambda key: results[key]["selection_score"])
-    return {"task_type": task_type, "architecture": architecture, "target_vocabulary": target_vocabulary, "train_records": int(len(train_idx)), "test_records": int(len(test_idx)), "scaffold_count": int(len(np.unique(groups))), "candidates": results, "best_model": best, "feature_schema": {"fingerprint": {"radius": 3, "bits": 2048}, "descriptor_names": DESCRIPTOR_NAMES}}
+    return {"task_type": task_type, "architecture": architecture, "target_vocabulary": target_vocabulary, "train_records": int(len(train_idx)), "test_records": int(len(test_idx)), "scaffold_count": int(len(np.unique(groups))), "candidates": results, "best_model": best, "feature_schema": FEATURE_SCHEMA}

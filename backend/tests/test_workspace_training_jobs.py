@@ -2,6 +2,7 @@ from pathlib import Path
 
 import pytest
 
+from services.workspace_training import load_workspace_fitted_references
 from services.workspace_training_jobs import TrainingCancelled, _check_cancel, _load_training_inputs, process_training_run
 
 
@@ -110,6 +111,10 @@ def test_training_job_persists_progress_and_artifact_ids(monkeypatch, tmp_path: 
     assert store.run["progress_percent"] == 100
     assert store.run["artifact_ids"]
     assert store.artifacts
+    artifact, = store.artifacts
+    assert "fitted_reference_rows" not in artifact["manifest"]
+    references = load_workspace_fitted_references(Path(artifact["artifact_path"]), artifact)
+    assert references.target_counts == {"P12345": artifact["model_card"]["train_records"]}
 
 
 def test_training_job_rejects_pooled_run_with_one_target(monkeypatch, tmp_path: Path):

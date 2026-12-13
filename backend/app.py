@@ -93,7 +93,7 @@ from services.activity_curation import (
 )
 from services.dataset_curation import curate_dataset
 from services.workspace_preparation import prepare_workspace_dataset
-from services.workspace_training import train_workspace_dataset
+from services.workspace_training import WorkspaceReferenceUnavailable, load_workspace_fitted_references, train_workspace_dataset
 from services.llm_provider import ProviderError, call_structured
 from services.workspace_prediction import predict_workspace_deployment, predict_uploaded_features, validate_workspace_artifact
 from services.workspace_training_jobs import start_training_run, process_pending_training_runs
@@ -2776,7 +2776,7 @@ def target_intelligence_public_artifact_download():
             return _target_intelligence_error("Public artifact not found.", 404, "public_artifact_not_found")
         deployment = deployments[0]
         artifacts = store.request("GET", "ti_model_artifacts", params={
-            "select": "id,user_id,artifact_path,storage_key,status",
+            "select": "id,user_id,artifact_path,storage_key,status,manifest",
             "id": f"eq.{deployment.get('artifact_id')}",
             "user_id": f"eq.{deployment.get('user_id')}",
             "status": "in.(approved,deployed)",
@@ -2784,16 +2784,29 @@ def target_intelligence_public_artifact_download():
         }) or []
         if not artifacts:
             return _target_intelligence_error("Public artifact not found.", 404, "public_artifact_not_found")
-        path = _workspace_artifact_path(artifacts[0])
+        artifact = artifacts[0]
+        path = _workspace_artifact_path(artifact)
         selected = path if kind == "model" else Path(str(path) + ".manifest.json")
+        registered_manifest = artifact.get("manifest") or {}
+        manifest = Path(str(path) + ".manifest.json")
+        public_manifest = None
+        if kind != "model" and manifest.is_file() and not manifest.is_symlink():
+            # Keep training rows private, including when a sidecar has no registered summary.
+            metadata = registered_manifest if "fitted_reference" in registered_manifest else json.loads(manifest.read_bytes())
+            public_manifest = json.dumps({key: value for key, value in metadata.items() if key not in {"manifest_sha256", "fitted_reference_rows"}})
+        if kind == "manifest":
+            if public_manifest is None:
+                return _target_intelligence_error("Requested public artifact file is unavailable.", 404, "public_artifact_file_unavailable")
+            return Response(public_manifest, mimetype="application/json", headers={
+                "Content-Disposition": f'attachment; filename="{selected.name}"', "Cache-Control": "no-cache",
+            })
         if kind == "bundle":
-            manifest = Path(str(path) + ".manifest.json")
             fd, bundle_name = tempfile.mkstemp(prefix="qsarify-public-repro-", suffix=".zip", dir=str(RUNTIME_DIR))
             os.close(fd)
             with zipfile.ZipFile(bundle_name, "w", compression=zipfile.ZIP_DEFLATED) as bundle:
                 bundle.write(path, arcname=path.name)
-                if manifest.is_file():
-                    bundle.write(manifest, arcname=manifest.name)
+                if public_manifest is not None:
+                    bundle.writestr(manifest.name, public_manifest)
                 bundle.writestr("README.txt", "QSARify public reproducibility bundle. Verify the published model checksum before use.\n")
             selected = Path(bundle_name)
 
@@ -2829,7 +2842,7 @@ def target_intelligence_deploy():
     try:
         store = _workspace_store()
         rows = store.request("GET", "ti_model_artifacts", params={
-            "select": "id,user_id,workspace_id,dataset_id,task_type,architecture,model_family,status,target_vocabulary,model_card,artifact_path,storage_key,checksum_sha256",
+            "select": "id,user_id,workspace_id,dataset_id,task_type,architecture,model_family,status,target_vocabulary,model_card,artifact_path,storage_key,checksum_sha256,manifest",
             "id": f"eq.{artifact_id}",
             "workspace_id": f"eq.{workspace_id}",
             "user_id": f"eq.{user_id}",
@@ -2840,6 +2853,7 @@ def target_intelligence_deploy():
             return _target_intelligence_error("Only an approved model artifact can be deployed.", 409, "artifact_not_approved")
         artifact = rows[0]
         path = _workspace_artifact_path(artifact)
+        load_workspace_fitted_references(path, artifact)
         # Validate once in the isolated worker so a missing/corrupt artifact
         # never becomes a ready deployment registration and Flask never
         # deserializes the object.
@@ -2860,6 +2874,8 @@ def target_intelligence_deploy():
             "estimated_cost": 0,
             "estimated_runtime_seconds": 1,
         })
+    except WorkspaceReferenceUnavailable as exc:
+        return _target_intelligence_error(str(exc), 409, "fitted_reference_unavailable")
     except FileNotFoundError as exc:
         return _target_intelligence_error(str(exc), 409, "artifact_unavailable")
     except (ValueError, RuntimeError) as exc:
@@ -2907,8 +2923,9 @@ def target_intelligence_deployment_predict():
             return _target_intelligence_error("Deployment not found or is not ready.", 404, "deployment_not_ready")
         deployment = deployments[0]
         artifacts = store.request("GET", "ti_model_artifacts", params={
-            "select": "id,user_id,dataset_id,training_dataset_ids,task_type,architecture,model_family,target_vocabulary,model_card,artifact_path,storage_key,status,checksum_sha256",
+            "select": "id,user_id,task_type,architecture,model_family,target_vocabulary,model_card,artifact_path,storage_key,status,checksum_sha256,manifest",
             "id": f"eq.{deployment['artifact_id']}",
+            "workspace_id": f"eq.{workspace_id}",
             "user_id": f"eq.{user_id}",
             "status": "in.(approved,deployed)",
             "limit": "1",
@@ -2916,30 +2933,31 @@ def target_intelligence_deployment_predict():
         if not artifacts:
             return _target_intelligence_error("The deployed artifact is no longer available.", 409, "artifact_unavailable")
         artifact = artifacts[0]
-        artifact["artifact_path"] = str(_workspace_artifact_path(artifact))
-        training_dataset_ids = [str(value) for value in (artifact.get("training_dataset_ids") or []) if isinstance(value, str)]
-        if not training_dataset_ids:
-            training_dataset_ids = [str(artifact["dataset_id"])]
-        datasets = store.request("GET", "ti_training_datasets", params={
-            "select": "id,curated_records,records",
-            "id": f"in.({','.join(training_dataset_ids)})",
-            "user_id": f"eq.{user_id}",
-            "limit": "1",
-        }) or []
-        if not datasets:
-            return _target_intelligence_error("The training dataset for this deployment is unavailable.", 409, "dataset_unavailable")
-        dataset = datasets[0]
-        training_records = dataset.get("curated_records") if isinstance(dataset.get("curated_records"), list) else dataset.get("records") or []
+        path = _workspace_artifact_path(artifact)
+        references = load_workspace_fitted_references(path, artifact)
+        target_identity = references.resolve_target(target_identity)
+        support = {"reference_scope": references.scope, "fitted_target_counts": references.target_counts}
+        if not references.target_counts[target_identity]:
+            return _target_intelligence_error(
+                f"Target '{target_identity}' has zero fitted observations in this pooled model.",
+                422, "target_not_fitted", applicability_domain=support,
+            )
         results = predict_workspace_deployment(
-            artifact=artifact,
-            training_records=[item for item in training_records if isinstance(item, dict)],
-            smiles_list=[str(item) for item in smiles_list],
+            artifact={key: artifact[key] for key in ("task_type", "architecture", "target_vocabulary", "model_card", "checksum_sha256")} | {"artifact_path": str(path)},
+            training_records=[],
+            smiles_list=smiles_list,
             target_identity=target_identity,
         )
+        for row in results:
+            if "error" not in row:
+                row["applicability_domain"] = references.assess(smiles_list[row["index"]], target_identity)
         return jsonify({
-            "deployment": {"id": deployment["id"], "name": deployment.get("name"), "task_type": deployment.get("task_type"), "architecture": deployment.get("architecture"), "model_family": deployment.get("model_family"), "target_vocabulary": deployment.get("target_vocabulary") or []},
+            "deployment": {"id": deployment["id"], "name": deployment.get("name"), "task_type": artifact["task_type"], "architecture": artifact["architecture"], "model_family": artifact.get("model_family"), "target_vocabulary": artifact["target_vocabulary"]},
+            "applicability_domain": support,
             "results": results,
         })
+    except WorkspaceReferenceUnavailable as exc:
+        return _target_intelligence_error(str(exc), 409, "fitted_reference_unavailable")
     except ValueError as exc:
         return _target_intelligence_error(str(exc), 400, "invalid_prediction_request")
     except FileNotFoundError as exc:

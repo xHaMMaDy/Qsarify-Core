@@ -81,8 +81,9 @@ def check(production):
         target = create("ti_workspace_targets", workspace_id=workspace, report_id=report,
                         target_key="synthetic-qa", target_snapshot={"display_name": "Synthetic QA fixture"}, added_by=uid)
         records = [
-            {"smiles": smiles, "bioactivity_class": "Active" if index % 2 else "Inactive", "scaffold": f"test-{index}"}
-            for index, smiles in enumerate(("CCO", "CCN", "CCC", "CCCl", "CCBr", "C1CCCCC1", "c1ccccc1", "COC", "CNC", "CC(=O)O"))
+            {"smiles": smiles, "bioactivity_class": "Active" if index % 2 else "Inactive"}
+            for index, smiles in enumerate(("C1CCCCC1", "CC1CCCCC1", "c1ccccc1", "Cc1ccccc1",
+                                            "C1COC1", "CC1COC1", "C1CC1", "CC1CC1", "CCO", "CCN"))
         ]
         dataset = create("ti_training_datasets", workspace_id=workspace, workspace_target_id=target,
                          status="ready_for_training", record_count=len(records), records=records, curated_records=records)
@@ -111,7 +112,7 @@ def check(production):
         artifact_id, = run["artifact_ids"]
         artifact = rest("GET", "ti_model_artifacts", params={
             "id": f"eq.{artifact_id}", "user_id": f"eq.{uid}",
-            "select": "storage_key,checksum_sha256,artifact_size_bytes",
+            "select": "storage_key,checksum_sha256,artifact_size_bytes,manifest",
         }).json()[0]
         model_key = "models/" + workspace_artifact_relative(artifact["storage_key"], uid).as_posix()
         bucket_url = f"https://huggingface.co/buckets/{BUCKET}/resolve/{quote(model_key)}"
@@ -132,14 +133,28 @@ def check(production):
             "artifact_id": artifact_id, "confirm_deployment": True, "name": "HF migration smoke test",
             "visibility": "unlisted", "allow_public_predictions": False, "allow_public_download": False,
         }).json()["deployment"]
-        predicted = app("POST", base + f"/deployments/{created['id']}/predict", payload={"smiles": ["CCO"]}).json()
-        if predicted["results"][0].get("prediction") not in {"Active", "Inactive"}:
-            raise CheckFailure("Model worker did not return a classification")
-        print("Generated artifact was approved, validated and used for a Workspace prediction.", flush=True)
-        manifest = app("GET", base + f"/artifacts/{artifact_id}/download?kind=manifest").json()
+        owner = app("GET", base + f"/artifacts/{artifact_id}/download?kind=manifest")
+        manifest = owner.json()
         if manifest.get("model_sha256") != artifact["checksum_sha256"]:
             raise CheckFailure("Downloaded manifest checksum differs from the registry")
-        print("Owner artifact download returned the stored manifest.", flush=True)
+        if hashlib.sha256(owner.content).hexdigest() != artifact["manifest"].get("manifest_sha256"):
+            raise CheckFailure("Owner sidecar differs from the registered digest")
+        fitted = [row["curated_smiles"] for row in manifest["fitted_reference_rows"]]
+        queries = [row["smiles"] for row in records]
+        if (len(set(fitted)) != 8 or not set(fitted) < set(queries)
+                or manifest["fitted_reference"]["target_counts"] != {"synthetic-qa": 8}):
+            raise CheckFailure("Unexpected fitted membership for the five-scaffold fixture")
+        results = app("POST", base + f"/deployments/{created['id']}/predict", payload={"smiles": queries}).json()["results"]
+        if len(results) != len(queries):
+            raise CheckFailure("The worker omitted prediction rows")
+        for index, row in enumerate(results):
+            ad = row.get("applicability_domain", {})
+            if (row.get("prediction") not in {"Active", "Inactive"} or row.get("index") != index
+                    or ad.get("reference_count") != 8 or ad.get("reference_scope") != "target_specific"
+                    or ad.get("max_similarity") is None
+                    or (ad["max_similarity"] == 1.0) != (queries[index] in fitted)):
+                raise CheckFailure("Worker similarity disagrees with owner manifest membership")
+        print("Both digests matched. Only the eight fitted queries scored 1.0.", flush=True)
     finally:
         if run_id:
             result = rest("GET", "ti_training_runs", params={"id": f"eq.{run_id}", "user_id": f"eq.{uid}", "select": "status"}).json()
