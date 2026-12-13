@@ -8,6 +8,7 @@ it never imports a user-provided PKL/joblib object into the web process.
 from __future__ import annotations
 
 import json
+import math
 import os
 import subprocess
 import sys
@@ -15,6 +16,9 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 from typing import Any, Mapping
+
+from .curation import curate_smiles_with_error
+from .workspace_training import CURATION_POLICY, WORKER_PARENT_POLICY_KEY
 
 
 def _run_worker(payload: Mapping[str, Any], *, timeout_seconds: int = 30) -> dict[str, Any]:
@@ -98,6 +102,31 @@ def predict_uploaded_features(*, artifact_path: str, expected_sha256: str, featu
     return [item for item in rows if isinstance(item, dict)]
 
 
+def _is_finite_number(value: Any) -> bool:
+    if type(value) not in (int, float):
+        return False
+    try:
+        return math.isfinite(value)
+    except OverflowError:
+        return False
+
+
+def _has_coherent_scores(row: Mapping[str, Any]) -> bool:
+    value = row.get("prediction_value")
+    if not _is_finite_number(value):
+        return False
+
+    for field in ("probability_active", "confidence"):
+        score = row.get(field)
+        if score is not None and (not _is_finite_number(score) or not 0 <= score <= 1):
+            return False
+
+    prediction = row.get("prediction")
+    if row.get("task_type") == "classification":
+        return (value == 0 and prediction == "Inactive") or (value == 1 and prediction == "Active")
+    return row.get("task_type") == "regression" and _is_finite_number(prediction) and prediction == value
+
+
 def predict_workspace_deployment(
     *,
     artifact: Mapping[str, Any],
@@ -105,20 +134,49 @@ def predict_workspace_deployment(
     smiles_list: list[str],
     target_identity: str | None,
 ) -> list[dict[str, Any]]:
-    """Run ordered single/bulk results through the isolated model worker."""
+    """Curate inputs, score the parents, and restore the original batch order."""
 
-    # The AD reference set is bounded to keep the worker request predictable;
-    # the exact dataset lineage remains in the artifact manifest and database.
-    result = _run_worker({
+    results: list[dict[str, Any]] = []
+    valid: list[dict[str, Any]] = []
+    for index, smiles in enumerate(smiles_list):
+        parent, error = curate_smiles_with_error(smiles)
+        row = {"index": index, "smiles": smiles, "curated_smiles": parent}
+        if error is not None:
+            row["error"] = error
+        else:
+            valid.append(row)
+        results.append(row)
+    if not valid:
+        return results
+
+    model_card = dict(artifact.get("model_card") or {})
+    model_card["feature_schema"] = {
+        **(model_card.get("feature_schema") or {}),
+        WORKER_PARENT_POLICY_KEY: CURATION_POLICY,
+    }
+    worker_result = _run_worker({
         "operation": "predict",
         "artifact_path": str(artifact.get("artifact_path") or ""),
         "expected_sha256": str(artifact.get("checksum_sha256") or artifact.get("artifact_sha256") or "") or None,
-        "artifact": dict(artifact),
+        "artifact": {**artifact, "model_card": model_card},
         "training_records": [dict(row) for row in training_records[:10000]],
-        "smiles": [str(value) for value in smiles_list],
+        "smiles": [row["curated_smiles"] for row in valid],
         "target_identity": target_identity,
     })
-    results = result.get("results")
-    if not isinstance(results, list):
-        raise RuntimeError("Model worker returned no prediction results")
-    return [item for item in results if isinstance(item, dict)]
+    predictions = worker_result.get("results")
+    if not isinstance(predictions, list) or len(predictions) != len(valid):
+        raise RuntimeError("Model worker returned an incoherent prediction batch")
+    for index, (prediction, row) in enumerate(zip(predictions, valid, strict=True)):
+        if (
+            not isinstance(prediction, dict)
+            or type(prediction.get("index")) is not int
+            or prediction["index"] != index
+            or prediction.get("smiles") != row["curated_smiles"]
+            or prediction.get("target_identity") != target_identity
+            or prediction.get("task_type") != artifact.get("task_type")
+            or "error" in prediction
+            or not _has_coherent_scores(prediction)
+        ):
+            raise RuntimeError("Model worker returned an incoherent prediction row")
+        results[row["index"]] = {**prediction, **row}
+    return results

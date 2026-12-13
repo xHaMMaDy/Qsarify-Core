@@ -39,6 +39,9 @@ DESCRIPTOR_NAMES = ["NumAtoms", "AtomicNumberSum", "NumHeavyAtoms", "NumBonds", 
 FINGERPRINT_RADIUS = 3
 FINGERPRINT_BITS = 2048
 FEATURE_SCHEMA = {"fingerprint": {"radius": FINGERPRINT_RADIUS, "bits": FINGERPRINT_BITS}, "descriptor_names": DESCRIPTOR_NAMES}
+CURATION_POLICY = "qsarify-parent-v1"
+# The existing worker forwards feature_schema to the feature builder.
+WORKER_PARENT_POLICY_KEY = "prepared_parent_policy"
 FITTED_REFERENCE_VERSION = "workspace-fitted-reference-v2"
 REFERENCE_FEATURE_LAYOUT = {
     "blocks": ["morgan_bits", "target_one_hot_if_pooled", "descriptors"],
@@ -51,15 +54,22 @@ def _features(
     records: list[Mapping[str, Any]], *, pooled: bool, task_type: str,
     eligible_rows: list[Mapping[str, Any]] | None = None,
 ) -> tuple[np.ndarray, list[Any], np.ndarray, np.ndarray, list[str]]:
+    from .curation import ALLOWED_ATOMIC_NUMBERS, curate_smiles
+
     rows: list[np.ndarray] = []
     labels: list[Any] = []
     scaffolds: list[str] = []
     targets: list[str] = []
     target_vocabulary = sorted({str(row.get("target_identity") or row.get("target_key") or "") for row in records if pooled})
     for row in records:
-        smiles = row.get("curated_smiles") or row.get("smiles")
-        mol = Chem.MolFromSmiles(smiles) if isinstance(smiles, str) else None
-        if mol is None:
+        # Durable jobs already curate these rows before reconciliation and fitting.
+        parent = row["curated_smiles"] if "curated_smiles" in row else curate_smiles(row.get("smiles"))
+        mol = Chem.MolFromSmiles(parent) if isinstance(parent, str) and parent.strip() else None
+        if mol is None or mol.GetNumAtoms() == 0:
+            continue
+        if len(Chem.GetMolFrags(mol)) != 1 or any(
+            atom.GetAtomicNum() not in ALLOWED_ATOMIC_NUMBERS for atom in mol.GetAtoms()
+        ):
             continue
         if task_type == "regression":
             response = row.get("pIC50")
@@ -85,7 +95,6 @@ def _features(
         rows.append(np.concatenate((fingerprint_values, remaining_values)))
         labels.append(label)
         if eligible_rows is not None:
-            parent = row.get("curated_smiles") or Chem.MolToSmiles(mol)
             eligible_rows.append({"curated_smiles": parent, "workspace_target_id": row.get("workspace_target_id")})
         scaffold_value = row.get("scaffold")
         if not scaffold_value:
@@ -187,6 +196,16 @@ def load_workspace_fitted_references(path: Path, artifact: Mapping[str, Any]) ->
         vocabulary = artifact["target_vocabulary"]
         model_card = artifact.get("model_card") or {}
         pooled = artifact["architecture"] == "pooled_multitarget"
+        # The released v2 sidecars had implicit parent curation on the durable
+        # training path. Accept those unchanged when both copies omit the tag.
+        policy_declared = "curation_policy" in manifest or "curation_policy" in registered
+        if policy_declared and (
+            manifest.get("curation_policy") != CURATION_POLICY
+            or registered.get("curation_policy") != CURATION_POLICY
+        ):
+            raise WorkspaceReferenceUnavailable(
+                "Workspace chemical curation policy is incompatible. Retrain and redeploy this Workspace model."
+            )
         if (
             manifest["schema_version"] != "workspace-model-v2"
             or manifest["model_file"] != path.name
@@ -250,6 +269,8 @@ def build_workspace_prediction_features(
 ) -> tuple[np.ndarray, list[dict[str, Any]]]:
     """Build the exact feature layout used by workspace training.
 
+    Raw inputs are curated here. The isolated worker receives prepared parents
+    through its private feature-schema marker and only parses them.
     The returned errors are per-input and deliberately preserve input order so
     bulk prediction can report invalid structures without shifting rows. The
     feature schema is checked instead of silently padding/truncating a model's
@@ -272,12 +293,21 @@ def build_workspace_prediction_features(
     if pooled and str(target_identity) not in vocabulary:
         raise ValueError(f"Unknown target identity '{target_identity}' for this pooled model")
 
+    prepared_policy = schema.get(WORKER_PARENT_POLICY_KEY)
+    if prepared_policy != CURATION_POLICY:
+        if WORKER_PARENT_POLICY_KEY in schema:
+            raise ValueError("Unsupported workspace parent curation policy")
+        # Raw callers use the training policy. The four-file worker only takes
+        # the prepared path, so it never needs curation.py.
+        from .curation import curate_smiles_with_error
+
     rows: list[list[float]] = []
     errors: list[dict[str, Any]] = []
     for index, smiles in enumerate(smiles_list):
-        molecule = Chem.MolFromSmiles(smiles) if isinstance(smiles, str) else None
-        if molecule is None:
-            errors.append({"index": index, "error": "Invalid SMILES string"})
+        parent, error = (smiles, None) if prepared_policy == CURATION_POLICY else curate_smiles_with_error(smiles)
+        molecule = Chem.MolFromSmiles(parent) if isinstance(parent, str) and parent.strip() else None
+        if molecule is None or molecule.GetNumAtoms() == 0:
+            errors.append({"index": index, "error": error or "Invalid SMILES string"})
             continue
         fp = AllChem.GetMorganFingerprintAsBitVect(molecule, radius=radius, nBits=bits)
         descriptor_values = [
@@ -290,7 +320,7 @@ def build_workspace_prediction_features(
         one_hot = [1.0 if str(target_identity) == target else 0.0 for target in vocabulary] if pooled else []
         rows.append([float(bit) for bit in fp] + one_hot + descriptor_values)
     if not rows:
-        return np.empty((0, bits + len(vocabulary) + len(descriptor_names))), errors
+        return np.empty((0, bits + (len(vocabulary) if pooled else 0) + len(descriptor_names))), errors
     return np.asarray(rows, dtype=np.float32), errors
 
 
@@ -455,6 +485,7 @@ def train_workspace_dataset(records: list[Mapping[str, Any]], *, task_type: str,
         checksum = hashlib.sha256(artifact_path.read_bytes()).hexdigest()
         manifest = {
             "schema_version": "workspace-model-v2",
+            "curation_policy": CURATION_POLICY,
             "artifact_format": "joblib",
             "model_file": artifact_name,
             "model_sha256": checksum,

@@ -330,3 +330,80 @@ def test_histogram_boosting_automatic_validation_tracks_optimization_rows(monkey
     else:
         assert size == 10000
         assert np.array_equal(fitted, outer_train)
+
+
+@pytest.mark.parametrize("pooled", [False, True])
+def test_deployment_curates_once_before_prediction_and_fitted_domain(monkeypatch, tmp_path, pooled):
+    from services import workspace_prediction
+
+    rows = [
+        _row("Nc1ccccc1", "Active", "phenyl"), _row("Cc1ccccc1", "Inactive", "phenyl"),
+        _row("NC1CCCCC1", "Active", "cyclohexyl"), _row("CC1CCCCC1", "Inactive", "cyclohexyl"),
+    ]
+    if pooled:
+        rows += [{**row, "target_identity": "B"} for row in rows]
+    architecture = "pooled_multitarget" if pooled else "separate_models"
+    artifact, _, manifest, _ = _train(tmp_path, rows, architecture)
+    parent = next(row["curated_smiles"] for row in manifest["fitted_reference_rows"] if row["curated_smiles"].startswith("N"))
+    salt = parent.replace("N", "[NH3+]", 1) + ".[Cl-]"
+    store = FixtureStore(artifact=artifact)
+    target = "A" if pooled else None
+    calls = []
+    curate = workspace_prediction.curate_smiles_with_error
+
+    def observe(smiles):
+        calls.append(smiles)
+        return curate(smiles)
+
+    monkeypatch.setattr(workspace_prediction, "curate_smiles_with_error", observe)
+    queries = [salt, " ", "not-a-smiles", parent, "C[Si](C)(C)C"]
+    status, body = _call(monkeypatch, tmp_path, store, queries, target)
+    assert status == 200
+    assert calls == queries
+    results = body["results"]
+    assert [row["index"] for row in results] == list(range(len(queries)))
+    assert [row["smiles"] for row in results] == queries
+    assert results[0]["applicability_domain"]["max_similarity"] == 1.0
+    for index in (0, 3):
+        assert results[index]["curated_smiles"] == parent
+        status, individual = _call(monkeypatch, tmp_path, store, [queries[index]], target)
+        assert status == 200
+        assert individual["results"][0] == {**results[index], "index": 0}
+    for key in ("prediction_value", "probability_active", "applicability_domain"):
+        assert results[0][key] == results[3][key]
+    invalid = [results[i] for i in (1, 2, 4)]
+    assert [row["error"] for row in invalid] == [
+        "Blank SMILES string", "Invalid SMILES string", "Structure excluded by chemical curation",
+    ]
+    assert all(set(row) == {"index", "smiles", "curated_smiles", "error"} for row in invalid)
+
+    def unexpected_worker(*args, **kwargs):
+        pytest.fail("Invalid-only batch reached the worker")
+
+    monkeypatch.setattr(workspace_prediction, "_run_worker", unexpected_worker)
+    status, body = _call(monkeypatch, tmp_path, store, [row["smiles"] for row in invalid], target)
+    assert status == 200
+    assert body["results"] == [{**row, "index": index} for index, row in enumerate(invalid)]
+
+
+@pytest.mark.parametrize(
+    "sidecar_policy, registered_policy, compatible",
+    [("current", "current", True), ("absent", "absent", True),
+     ("future", "future", False), ("current", "absent", False),
+     ("absent", "current", False), (None, None, False)],
+)
+def test_manifest_parent_policy_compatibility(tmp_path, sidecar_policy, registered_policy, compatible):
+    artifact, path, manifest, _ = _train(tmp_path, _partition_records())
+    for document, policy in ((manifest, sidecar_policy), (artifact["manifest"], registered_policy)):
+        assert document.pop("curation_policy") == workspace_training.CURATION_POLICY
+        if policy != "absent":
+            document["curation_policy"] = workspace_training.CURATION_POLICY if policy == "current" else policy
+    contents = json.dumps(manifest).encode()
+    path.write_bytes(contents)
+    artifact["manifest"]["manifest_sha256"] = hashlib.sha256(contents).hexdigest()
+    model = Path(artifact["artifact_path"])
+    if compatible:
+        assert workspace_training.load_workspace_fitted_references(model, artifact).target_counts == {"A": 2}
+    else:
+        with pytest.raises(workspace_training.WorkspaceReferenceUnavailable, match="curation policy"):
+            workspace_training.load_workspace_fitted_references(model, artifact)

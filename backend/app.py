@@ -2950,7 +2950,7 @@ def target_intelligence_deployment_predict():
         )
         for row in results:
             if "error" not in row:
-                row["applicability_domain"] = references.assess(smiles_list[row["index"]], target_identity)
+                row["applicability_domain"] = references.assess(row["curated_smiles"], target_identity)
         return jsonify({
             "deployment": {"id": deployment["id"], "name": deployment.get("name"), "task_type": artifact["task_type"], "architecture": artifact["architecture"], "model_family": artifact.get("model_family"), "target_vocabulary": artifact["target_vocabulary"]},
             "applicability_domain": support,

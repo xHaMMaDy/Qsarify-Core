@@ -155,6 +155,28 @@ def check(production):
                     or (ad["max_similarity"] == 1.0) != (queries[index] in fitted)):
                 raise CheckFailure("Worker similarity disagrees with owner manifest membership")
         print("Both digests matched. Only the eight fitted queries scored 1.0.", flush=True)
+        if (manifest.get("curation_policy") != "qsarify-parent-v1"
+                or artifact["manifest"].get("curation_policy") != manifest["curation_policy"]):
+            raise CheckFailure("Owner and registry curation policies must match the training policy")
+        mixed = ["CCN", " ", "C1CC", "CC[NH3+].[Cl-]", "[Na+]", "NCC"]
+        batch = app("POST", base + f"/deployments/{created['id']}/predict", payload={"smiles": mixed}).json()["results"]
+        if len(batch) != len(mixed):
+            raise CheckFailure("Mixed prediction changed the batch size")
+        for index, row in enumerate(batch):
+            if row.get("index") != index or row.get("smiles") != mixed[index]:
+                raise CheckFailure("Mixed prediction lost an input position or submitted string")
+            if index in (1, 2, 4):
+                if (not row.get("error") or row.get("curated_smiles") is not None
+                        or any(key in row for key in ("prediction", "prediction_value", "confidence",
+                                                      "probability_active", "applicability_domain"))):
+                    raise CheckFailure("Rejected structure was scored or lost its error")
+            elif (row.get("curated_smiles") != "CCN" or "error" in row
+                  or any(row.get(key) != results[-1][key] for key in
+                         ("prediction", "prediction_value", "probability_active", "applicability_domain"))):
+                raise CheckFailure("Equivalent parents disagree with the original CCN result")
+        if len({batch[i]["error"] for i in (1, 2, 4)}) != 3:
+            raise CheckFailure("Blank, invalid and excluded structures need distinct errors")
+        print("Three equivalent inputs agreed. Blank, invalid and excluded rows had distinct errors and no scores.", flush=True)
     finally:
         if run_id:
             result = rest("GET", "ti_training_runs", params={"id": f"eq.{run_id}", "user_id": f"eq.{uid}", "select": "status"}).json()
