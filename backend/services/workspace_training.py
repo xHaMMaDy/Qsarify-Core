@@ -483,6 +483,37 @@ def train_workspace_dataset(records: list[Mapping[str, Any]], *, task_type: str,
     owner_folder = f"user_{uuid.UUID(owner_id)}" if owner_id else "legacy_workspace"
     artifact_dir = Path(artifact_root) / owner_folder / "trained-models" / f"study_{uuid.UUID(workspace_id)}"
     artifact_dir.mkdir(parents=True, exist_ok=True)
+    # Keep the existing ledger code and API field names. This partition is
+    # reused for selection, including when a run requests only one family.
+    criterion = "mcc" if task_type == "classification" else "r2"
+    split = {
+        "schema_version": SCAFFOLD_SPLIT_VERSION,
+        "method": "GroupShuffleSplit",
+        "grouping": "RDKit Bemis-Murcko",
+        "seed": seed,
+    }
+    selection = {
+        "role": "exploratory_model_selection",
+        "criterion": criterion,
+        "direction": "maximize",
+        "tie_break": "first_requested",
+        "independent_evaluation": False,
+        "limitation": (
+            "These comparison scores guide model selection and cannot independently estimate "
+            "the selected model's performance. Ranking does not approve or deploy a model."
+        ),
+        "partition": {
+            "code": "test",
+            **split,
+            "comparison_records": len(test_idx),
+        },
+    }
+    unavailable = None
+    if criterion == "r2":
+        if len(test_idx) < 2:
+            unavailable = "R² requires at least two comparison responses."
+        elif np.all(y[test_idx] == y[test_idx][0]):
+            unavailable = "R² is undefined for constant comparison responses."
     results: dict[str, Any] = {}
     for name in dict.fromkeys(model_names):
         estimator = _models(task_type).get(name)
@@ -513,7 +544,7 @@ def train_workspace_dataset(records: list[Mapping[str, Any]], *, task_type: str,
         similarities = [max(DataStructs.BulkTanimotoSimilarity(query, fitted_fingerprints)) for query in query_fingerprints]
         domain_counts = Counter(map(similarity_status, similarities))
         prediction = estimator.predict(test_features)
-        metrics: dict[str, float]
+        metrics: dict[str, float | None]
         if task_type == "classification":
             probabilities = estimator.predict_proba(X[test_idx])[:, 1] if hasattr(estimator, "predict_proba") else None
             metrics = {
@@ -526,14 +557,18 @@ def train_workspace_dataset(records: list[Mapping[str, Any]], *, task_type: str,
                 "roc_auc": float(roc_auc_score(y[test_idx], probabilities)) if probabilities is not None else 0.0,
                 "pr_auc": float(average_precision_score(y[test_idx], probabilities)) if probabilities is not None else 0.0,
             }
-            selection_score = metrics["mcc"]
         else:
             metrics = {
                 "rmse": float(np.sqrt(mean_squared_error(y[test_idx], prediction))),
                 "mae": float(mean_absolute_error(y[test_idx], prediction)),
-                "r2": float(r2_score(y[test_idx], prediction)) if len(test_idx) > 1 else 0.0,
+                "r2": None if unavailable else float(r2_score(y[test_idx], prediction)),
             }
-            selection_score = metrics["r2"]
+        selection_score = metrics[criterion]
+        reason = unavailable
+        if selection_score is not None and not np.isfinite(selection_score):
+            selection_score = metrics[criterion] = None
+            reason = "The selection criterion produced a nonfinite value."
+        candidate_selection = {**selection, "unavailable_reason": reason}
         artifact_name = f"{name}-{task_type}-{uuid.uuid4().hex}.joblib"
         artifact_path = artifact_dir / artifact_name
         joblib.dump(estimator, artifact_path)
@@ -548,21 +583,19 @@ def train_workspace_dataset(records: list[Mapping[str, Any]], *, task_type: str,
             "task_type": task_type,
             "architecture": architecture,
             "model_family": name,
+            "selection": candidate_selection,
             "feature_schema": FEATURE_SCHEMA,
             "target_vocabulary": target_vocabulary,
             "training_records": len(fitted_idx),
             "test_records": int(len(test_idx)),
             "scaffold_count": len(unique_groups),
             "scaffold_split": {
-                "schema_version": SCAFFOLD_SPLIT_VERSION,
-                "method": "GroupShuffleSplit",
-                "grouping": "RDKit Bemis-Murcko",
+                **split,
                 "rdkit_version": rdBase.rdkitVersion,
                 "acyclic_group": ACYCLIC_GROUP,
                 "group_encoding": "zero-based index in sorted unique scaffold keys",
                 "record_index": "zero-based position in training input before feature exclusions",
                 "test_group_fraction": TEST_GROUP_FRACTION,
-                "seed": seed,
             },
             "fitted_reference": reference_summary,
         }
@@ -578,6 +611,7 @@ def train_workspace_dataset(records: list[Mapping[str, Any]], *, task_type: str,
         temporary_manifest.replace(manifest_path)
         results[name] = {
             "metrics": metrics,
+            "selection": candidate_selection,
             "selection_score": selection_score,
             "artifact_path": str(artifact_path),
             "artifact_sha256": checksum,
@@ -595,5 +629,16 @@ def train_workspace_dataset(records: list[Mapping[str, Any]], *, task_type: str,
         }
     if not results:
         raise ValueError("No model candidates were trained")
-    best = max(results, key=lambda key: results[key]["selection_score"])
-    return {"task_type": task_type, "architecture": architecture, "target_vocabulary": target_vocabulary, "train_records": int(len(train_idx)), "test_records": int(len(test_idx)), "scaffold_count": len(unique_groups), "candidates": results, "best_model": best, "feature_schema": FEATURE_SCHEMA}
+    scores = {name: item["selection_score"] for name, item in results.items() if item["selection_score"] is not None}
+    top_score = max(scores.values(), default=None)
+    leaders = [name for name, score in scores.items() if score == top_score]
+    return {
+        "task_type": task_type, "architecture": architecture, "target_vocabulary": target_vocabulary,
+        "train_records": len(train_idx), "test_records": len(test_idx), "scaffold_count": len(unique_groups),
+        "candidates": results, "best_model": leaders[0] if leaders else None, "feature_schema": FEATURE_SCHEMA,
+        "selection": {
+            **selection,
+            "tied_best_models": leaders if len(leaders) > 1 else [],
+            "unavailable_reason": None if scores else unavailable or "No candidate has a finite selection score.",
+        },
+    }

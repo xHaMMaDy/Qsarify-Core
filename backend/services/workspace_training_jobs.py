@@ -157,7 +157,12 @@ def _safe_result(result: Mapping[str, Any]) -> dict[str, Any]:
     for name, candidate in (result.get("candidates") or {}).items():
         if not isinstance(candidate, Mapping):
             continue
-        candidates[str(name)] = {"metrics": candidate.get("metrics") or {}, "ad": candidate.get("ad") or {}, "selection_score": candidate.get("selection_score")}
+        candidates[str(name)] = {
+            "metrics": candidate.get("metrics") or {},
+            "ad": candidate.get("ad") or {},
+            "selection_score": candidate.get("selection_score"),
+            **({"selection": candidate["selection"]} if "selection" in candidate else {}),
+        }
     return {
         "task_type": result.get("task_type"),
         "architecture": result.get("architecture"),
@@ -166,6 +171,7 @@ def _safe_result(result: Mapping[str, Any]) -> dict[str, Any]:
         "test_records": result.get("test_records"),
         "scaffold_count": result.get("scaffold_count"),
         "best_model": result.get("best_model"),
+        **({"selection": result["selection"]} if "selection" in result else {}),
         "candidates": candidates,
         "feature_schema": result.get("feature_schema") or {},
     }
@@ -252,7 +258,15 @@ def process_training_run(run_id: str, store: SupabaseWorkerStore | None = None) 
                     "status": "ready_for_review",
                     "metrics": candidate.get("metrics") or {},
                     "applicability_domain": candidate.get("ad") or {},
-                    "model_card": {"task_type": result["task_type"], "architecture": result["architecture"], "feature_schema": result.get("feature_schema") or {}, "train_records": result.get("train_records"), "test_records": result.get("test_records"), "scaffold_count": result.get("scaffold_count"), "best_model": result.get("best_model"), "training_run_id": run_id, "training_dataset_ids": claimed.get("dataset_ids") or []},
+                    "model_card": {
+                        "task_type": result["task_type"], "architecture": result["architecture"],
+                        "feature_schema": result.get("feature_schema") or {},
+                        "train_records": result.get("train_records"), "test_records": result.get("test_records"),
+                        "scaffold_count": result.get("scaffold_count"), "best_model": result.get("best_model"),
+                        "training_run_id": run_id, "training_dataset_ids": claimed.get("dataset_ids") or [],
+                        **({"selection": {**result["selection"], **candidate["selection"]}}
+                           if candidate.get("selection") and result.get("selection") else {}),
+                    },
                     "target_vocabulary": result.get("target_vocabulary") or [],
                     "artifact_path": candidate.get("artifact_path") or "",
                     "checksum_sha256": candidate.get("artifact_sha256"),
