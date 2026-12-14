@@ -30,85 +30,44 @@ if PROJECT_ROOT.name.lower() == "source":
 sys.path.insert(0, str(BACKEND_DIR))
 
 from app import get_fingerprints, get_models  # noqa: E402
-from services.evaluation import calculate_classification_metrics  # noqa: E402
+from services.evaluation import bootstrap_intervals  # noqa: E402
 from services.applicability_domain import similarity_status  # noqa: E402
 from experiments.run_benchmark import (  # noqa: E402
     build_features,
+    point_metrics,
+    prediction_inputs,
+    score_subset,
+    validated_active_scores,
     parse_smiles,
     portable_project_path,
     prepare_benchmark_frame,
     prepare_split,
     sha256_file,
 )
-from sklearn.metrics import (  # noqa: E402
-    average_precision_score,
-    brier_score_loss,
-    confusion_matrix,
-    log_loss,
-    roc_auc_score,
-)
+from sklearn.metrics import brier_score_loss, log_loss  # noqa: E402
 
 
-def _metric(value):
-    return None if value is None else float(value)
-
-
-def classification_metrics(y_true: pd.Series, predictions: np.ndarray, probabilities: np.ndarray) -> dict:
-    """Return metrics for a group without failing on a single-class subset."""
-    result = {
-        "n": int(len(y_true)),
-        "active": int(np.sum(y_true.to_numpy() == 1)),
-        "inactive": int(np.sum(y_true.to_numpy() == 0)),
-        **calculate_classification_metrics(y_true, predictions),
-        "confusion_matrix": confusion_matrix(y_true, predictions, labels=[0, 1]).tolist(),
-    }
-    if len(np.unique(y_true)) == 2:
-        result.update(
-            {
-                "roc_auc": _metric(roc_auc_score(y_true, probabilities)),
-                "pr_auc": _metric(average_precision_score(y_true, probabilities)),
-                "brier_score": _metric(brier_score_loss(y_true, probabilities)),
-                "log_loss": _metric(log_loss(y_true, probabilities, labels=[0, 1])),
-            }
-        )
+def classification_metrics(y_true, predictions, probabilities, *, class_order=None) -> dict:
+    """Keep support and label metrics even if probability diagnostics fail."""
+    result = point_metrics(y_true, predictions, probabilities, class_order=class_order)
+    result["active"] = result["counts"]["actual"]["1"]
+    result["inactive"] = result["counts"]["actual"]["0"]
+    scores = validated_active_scores(probabilities, result)
+    if scores is None:
+        result["brier_score"] = result["log_loss"] = None
+        reason = result["metric_reasons"]["roc_auc"] if result["n"] else "NO_EVALUABLE_ROWS"
+        result["metric_reasons"].update(brier_score=reason, log_loss=reason)
     else:
-        result.update({"roc_auc": None, "pr_auc": None, "brier_score": None, "log_loss": None})
+        # Both losses are defined even when only one truth class is observed.
+        result["brier_score"] = float(brier_score_loss(y_true, scores, pos_label=1))
+        result["log_loss"] = float(log_loss(y_true, scores, labels=[0, 1]))
     return result
 
 
-def bootstrap_metric_intervals(
-    y_true: pd.Series,
-    predictions: np.ndarray,
-    probabilities: np.ndarray,
-    *,
-    seed: int,
-    iterations: int = 400,
-) -> dict[str, list[float]]:
-    """Return deterministic descriptive percentile intervals for held-out groups."""
-
-    y_values = y_true.to_numpy(dtype=int)
-    prediction_values = np.asarray(predictions, dtype=int)
-    probability_values = np.asarray(probabilities, dtype=float)
-    if len(y_values) < 2:
-        return {}
-    rng = np.random.default_rng(seed)
-    samples = {metric: [] for metric in ("accuracy", "balanced_accuracy", "mcc", "roc_auc", "pr_auc")}
-    for _ in range(iterations):
-        indices = rng.integers(0, len(y_values), size=len(y_values))
-        sample_y = pd.Series(y_values[indices])
-        sample_predictions = prediction_values[indices]
-        sample_probabilities = probability_values[indices]
-        point = calculate_classification_metrics(sample_y, sample_predictions)
-        for metric in ("accuracy", "balanced_accuracy", "mcc"):
-            samples[metric].append(float(point[metric]))
-        if len(np.unique(sample_y)) == 2:
-            samples["roc_auc"].append(float(roc_auc_score(sample_y, sample_probabilities)))
-            samples["pr_auc"].append(float(average_precision_score(sample_y, sample_probabilities)))
-    return {
-        metric: [float(np.nanpercentile(values, 2.5)), float(np.nanpercentile(values, 97.5))]
-        for metric, values in samples.items()
-        if values
-    }
+def bootstrap_metric_intervals(y_true, predictions, probabilities, *, seed: int,
+                               iterations: int = 400, class_order=None) -> dict:
+    return bootstrap_intervals(y_true, predictions, probabilities, seed=seed,
+                               replicates=iterations, class_order=class_order)
 
 
 def calibration_bins(y_true: pd.Series, probabilities: np.ndarray, bin_count: int = 10) -> tuple[list[dict], float]:
@@ -201,8 +160,9 @@ def run_diagnostics(args: argparse.Namespace) -> dict:
     model = models[args.model]
     train_started = time.perf_counter()
     model.fit(X_train, y_train)
-    probabilities = model.predict_proba(X_test)[:, 1]
-    predictions = model.predict(X_test)
+    predictions, scores, order = prediction_inputs(model, X_test)
+    held_out = classification_metrics(y_test, predictions, scores, class_order=order)
+    probabilities = validated_active_scores(scores, held_out)
     train_seconds = time.perf_counter() - train_started
 
     test_rows = clean.loc[X_test.index].copy()
@@ -210,25 +170,27 @@ def run_diagnostics(args: argparse.Namespace) -> dict:
     test_rows["predicted_class"] = predictions
     test_rows["probability_active"] = probabilities
 
-    if args.one_hot_column and args.one_hot_column in test_rows.columns:
-        per_target = {}
-        for target_index, (target, group) in enumerate(test_rows.groupby(args.one_hot_column, sort=True)):
-            metrics = classification_metrics(
-                group["y_true"],
-                group["predicted_class"].to_numpy(),
-                group["probability_active"].to_numpy(),
-            )
-            metrics["bootstrap_95_ci"] = bootstrap_metric_intervals(
-                group["y_true"],
-                group["predicted_class"].to_numpy(),
-                group["probability_active"].to_numpy(),
-                seed=args.seed + target_index,
-            )
-            per_target[str(target)] = metrics
-    else:
-        per_target = {}
+    score_reason = held_out["metric_reasons"].get("brier_score")
+    test_rows["probability_active_reason"] = score_reason
 
-    calibration, ece = calibration_bins(y_test, probabilities, args.calibration_bins)
+    def group_metrics(group, seed=None):
+        positions = test_rows.index.get_indexer(group.index)
+        subset = score_subset(scores, held_out, positions)
+        truth = group["y_true"]
+        predicted = group["predicted_class"].to_numpy()
+        result = classification_metrics(truth, predicted, subset, class_order=order)
+        if seed is not None:
+            ci = bootstrap_metric_intervals(truth, predicted, subset, seed=seed, class_order=order)
+            result["bootstrap_95_ci"] = ci.pop("intervals")
+            result["bootstrap_support"] = ci
+        return result
+
+    per_target = {}
+    for target_index, (target, group) in enumerate(test_rows.groupby(args.one_hot_column, sort=True)):
+        per_target[str(target)] = group_metrics(group, args.seed + target_index)
+
+    calibration, ece = (calibration_bins(y_test, probabilities, args.calibration_bins)
+                        if probabilities is not None else ([], None))
     ad_started = time.perf_counter()
     similarity = nearest_training_similarity(
         clean.loc[X_train.index, "mol"].tolist(),
@@ -271,38 +233,37 @@ def run_diagnostics(args: argparse.Namespace) -> dict:
             "status_counts": {str(key): int(value) for key, value in status_counts.items()},
             "coverage_in_domain": float((group["target_ad_status"] == "IN_DOMAIN").mean()),
             "coverage_in_or_borderline": float(group["target_ad_status"].isin(["IN_DOMAIN", "BORDERLINE"]).mean()),
-            "median_max_similarity": float(group["target_train_tanimoto"].median()),
+            "median_max_similarity": (
+                float(group["target_train_tanimoto"].median()) if group["target_train_tanimoto"].notna().any() else None
+            ),
         }
-        for status, status_group in group.groupby("target_ad_status", sort=True):
-            ad_performance_by_status[f"{target}:{status}"] = classification_metrics(
-                status_group["y_true"],
-                status_group["predicted_class"].to_numpy(),
-                status_group["probability_active"].to_numpy(),
-            )
+        statuses = ["IN_DOMAIN", "BORDERLINE", "OUT_OF_DOMAIN"]
+        if "UNAVAILABLE" in status_counts:
+            statuses.append("UNAVAILABLE")
+        for status in statuses:
+            status_group = group.loc[group["target_ad_status"] == status]
+            ad_performance_by_status[f"{target}:{status}"] = group_metrics(status_group)
 
+    finite = similarity[np.isfinite(similarity)]
     similarity_summary = {
-        "n": int(len(similarity)),
-        "min": float(np.nanmin(similarity)),
-        "q10": float(np.nanquantile(similarity, 0.10)),
-        "q25": float(np.nanquantile(similarity, 0.25)),
-        "median": float(np.nanmedian(similarity)),
-        "q75": float(np.nanquantile(similarity, 0.75)),
-        "q90": float(np.nanquantile(similarity, 0.90)),
-        "max": float(np.nanmax(similarity)),
+        "n": len(similarity), "valid": len(finite),
+        **{name: float(np.quantile(finite, q)) if len(finite) else None
+           for name, q in (("min", 0), ("q10", .1), ("q25", .25), ("median", .5),
+                           ("q75", .75), ("q90", .9), ("max", 1))},
     }
 
     predictions_path = output_dir / "seed-42-randomforest-test-predictions.csv"
     columns = [
         column
-        for column in [args.one_hot_column, "smiles", "bioactivity_class", "y_true", "predicted_class", "probability_active", "max_train_tanimoto"]
+        for column in [args.one_hot_column, "smiles", "bioactivity_class", "y_true", "predicted_class", "probability_active", "probability_active_reason", "max_train_tanimoto"]
         if column and column in test_rows.columns
     ]
     test_rows[columns].to_csv(predictions_path, index=False)
 
     with (output_dir / "per_target_metrics.json").open("w", encoding="utf-8") as handle:
-        json.dump(per_target, handle, indent=2, sort_keys=True)
+        json.dump(per_target, handle, allow_nan=False, indent=2, sort_keys=True)
     with (output_dir / "calibration_bins.json").open("w", encoding="utf-8") as handle:
-        json.dump({"bins": calibration, "expected_calibration_error": ece}, handle, indent=2, sort_keys=True)
+        json.dump({"bins": calibration, "expected_calibration_error": ece, "reason": score_reason}, handle, allow_nan=False, indent=2, sort_keys=True)
     with (output_dir / "applicability_domain_summary.json").open("w", encoding="utf-8") as handle:
         json.dump(
             {
@@ -311,11 +272,12 @@ def run_diagnostics(args: argparse.Namespace) -> dict:
                 "target_specific": target_ad_summary,
             },
             handle,
+            allow_nan=False,
             indent=2,
             sort_keys=True,
         )
     with (output_dir / "applicability_domain_performance.json").open("w", encoding="utf-8") as handle:
-        json.dump(ad_performance_by_status, handle, indent=2, sort_keys=True)
+        json.dump(ad_performance_by_status, handle, allow_nan=False, indent=2, sort_keys=True)
 
     manifest = {
         "created_at": pd.Timestamp.now(tz="UTC").isoformat(),
@@ -339,8 +301,8 @@ def run_diagnostics(args: argparse.Namespace) -> dict:
         "data_audit": audit,
         "feature_metadata": feature_metadata,
         "split_metadata": split_metadata,
-        "held_out_metrics": classification_metrics(y_test, predictions, probabilities),
-        "calibration": {"expected_calibration_error": ece, "bin_count": len(calibration)},
+        "held_out_metrics": held_out,
+        "calibration": {"expected_calibration_error": ece, "bin_count": len(calibration), "reason": score_reason},
         "applicability_domain": {
             "similarity_definition": "maximum Morgan/Tanimoto similarity from each test compound to any training compound",
             "pooled": similarity_summary,
@@ -368,7 +330,7 @@ def run_diagnostics(args: argparse.Namespace) -> dict:
             "applicability_domain_performance": "applicability_domain_performance.json",
         },
     }
-    (output_dir / "manifest.json").write_text(json.dumps(manifest, indent=2, sort_keys=True), encoding="utf-8")
+    (output_dir / "manifest.json").write_text(json.dumps(manifest, allow_nan=False, indent=2, sort_keys=True), encoding="utf-8")
     return manifest
 
 
@@ -395,4 +357,4 @@ def parse_args() -> argparse.Namespace:
 if __name__ == "__main__":
     cli_args = parse_args()
     payload = run_diagnostics(cli_args)
-    print(json.dumps({"output": str(Path(cli_args.output).resolve()), "model": payload["configuration"]["model"]}, indent=2))
+    print(json.dumps({"output": str(Path(cli_args.output).resolve()), "model": payload["configuration"]["model"]}, allow_nan=False, indent=2))

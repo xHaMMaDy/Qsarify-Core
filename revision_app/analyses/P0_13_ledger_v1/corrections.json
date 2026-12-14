@@ -1,0 +1,1600 @@
+{
+  "orientation": "Truth rows, prediction columns. Both axes Inactive (0), Active (1).",
+  "panels": [
+    {
+      "absent_fields": [],
+      "count_origin": "archived_matrix",
+      "matrix": [
+        [
+          35,
+          45
+        ],
+        [
+          11,
+          24
+        ]
+      ],
+      "n": 115,
+      "pointer": "/profiles/AChE/external_validation/metrics",
+      "sha256": "f4d375ca7f9b281064d56eba2b76551ade5662e25996ed91a06b8e103ffc3d8a",
+      "source": "backend/experiments/b1-activity-qualifiers/bindingdb/target_model_evidence.json"
+    },
+    {
+      "absent_fields": [],
+      "count_origin": "inferred_unique_aggregate_counts",
+      "matrix": [
+        [
+          14,
+          22
+        ],
+        [
+          4,
+          7
+        ]
+      ],
+      "n": 47,
+      "pointer": "/profiles/AChE/external_validation/applicability_domain/performance_by_status/BORDERLINE/metrics",
+      "sha256": "f4d375ca7f9b281064d56eba2b76551ade5662e25996ed91a06b8e103ffc3d8a",
+      "source": "backend/experiments/b1-activity-qualifiers/bindingdb/target_model_evidence.json"
+    },
+    {
+      "absent_fields": [],
+      "count_origin": "inferred_unique_aggregate_counts",
+      "matrix": [
+        [
+          7,
+          8
+        ],
+        [
+          0,
+          10
+        ]
+      ],
+      "n": 25,
+      "pointer": "/profiles/AChE/external_validation/applicability_domain/performance_by_status/IN_DOMAIN/metrics",
+      "sha256": "f4d375ca7f9b281064d56eba2b76551ade5662e25996ed91a06b8e103ffc3d8a",
+      "source": "backend/experiments/b1-activity-qualifiers/bindingdb/target_model_evidence.json"
+    },
+    {
+      "absent_fields": [],
+      "count_origin": "inferred_unique_aggregate_counts",
+      "matrix": [
+        [
+          14,
+          15
+        ],
+        [
+          7,
+          7
+        ]
+      ],
+      "n": 43,
+      "pointer": "/profiles/AChE/external_validation/applicability_domain/performance_by_status/OUT_OF_DOMAIN/metrics",
+      "sha256": "f4d375ca7f9b281064d56eba2b76551ade5662e25996ed91a06b8e103ffc3d8a",
+      "source": "backend/experiments/b1-activity-qualifiers/bindingdb/target_model_evidence.json"
+    },
+    {
+      "absent_fields": [],
+      "count_origin": "archived_matrix",
+      "matrix": [
+        [
+          6,
+          25
+        ],
+        [
+          6,
+          71
+        ]
+      ],
+      "n": 108,
+      "pointer": "/profiles/BACE1/external_validation/metrics",
+      "sha256": "f4d375ca7f9b281064d56eba2b76551ade5662e25996ed91a06b8e103ffc3d8a",
+      "source": "backend/experiments/b1-activity-qualifiers/bindingdb/target_model_evidence.json"
+    },
+    {
+      "absent_fields": [],
+      "count_origin": "inferred_unique_aggregate_counts",
+      "matrix": [
+        [
+          4,
+          14
+        ],
+        [
+          0,
+          9
+        ]
+      ],
+      "n": 27,
+      "pointer": "/profiles/BACE1/external_validation/applicability_domain/performance_by_status/BORDERLINE/metrics",
+      "sha256": "f4d375ca7f9b281064d56eba2b76551ade5662e25996ed91a06b8e103ffc3d8a",
+      "source": "backend/experiments/b1-activity-qualifiers/bindingdb/target_model_evidence.json"
+    },
+    {
+      "absent_fields": [],
+      "count_origin": "inferred_unique_aggregate_counts",
+      "matrix": [
+        [
+          1,
+          5
+        ],
+        [
+          5,
+          56
+        ]
+      ],
+      "n": 67,
+      "pointer": "/profiles/BACE1/external_validation/applicability_domain/performance_by_status/IN_DOMAIN/metrics",
+      "sha256": "f4d375ca7f9b281064d56eba2b76551ade5662e25996ed91a06b8e103ffc3d8a",
+      "source": "backend/experiments/b1-activity-qualifiers/bindingdb/target_model_evidence.json"
+    },
+    {
+      "absent_fields": [],
+      "count_origin": "inferred_unique_aggregate_counts",
+      "matrix": [
+        [
+          1,
+          6
+        ],
+        [
+          1,
+          6
+        ]
+      ],
+      "n": 14,
+      "pointer": "/profiles/BACE1/external_validation/applicability_domain/performance_by_status/OUT_OF_DOMAIN/metrics",
+      "sha256": "f4d375ca7f9b281064d56eba2b76551ade5662e25996ed91a06b8e103ffc3d8a",
+      "source": "backend/experiments/b1-activity-qualifiers/bindingdb/target_model_evidence.json"
+    },
+    {
+      "absent_fields": [],
+      "count_origin": "archived_matrix",
+      "matrix": [
+        [
+          2,
+          16
+        ],
+        [
+          1,
+          16
+        ]
+      ],
+      "n": 35,
+      "pointer": "/profiles/COX-2/external_validation/metrics",
+      "sha256": "f4d375ca7f9b281064d56eba2b76551ade5662e25996ed91a06b8e103ffc3d8a",
+      "source": "backend/experiments/b1-activity-qualifiers/bindingdb/target_model_evidence.json"
+    },
+    {
+      "absent_fields": [],
+      "count_origin": "inferred_unique_aggregate_counts",
+      "matrix": [
+        [
+          0,
+          4
+        ],
+        [
+          1,
+          11
+        ]
+      ],
+      "n": 16,
+      "pointer": "/profiles/COX-2/external_validation/applicability_domain/performance_by_status/BORDERLINE/metrics",
+      "sha256": "f4d375ca7f9b281064d56eba2b76551ade5662e25996ed91a06b8e103ffc3d8a",
+      "source": "backend/experiments/b1-activity-qualifiers/bindingdb/target_model_evidence.json"
+    },
+    {
+      "absent_fields": [],
+      "count_origin": "inferred_unique_aggregate_counts",
+      "matrix": [
+        [
+          2,
+          12
+        ],
+        [
+          0,
+          0
+        ]
+      ],
+      "n": 14,
+      "pointer": "/profiles/COX-2/external_validation/applicability_domain/performance_by_status/IN_DOMAIN/metrics",
+      "sha256": "f4d375ca7f9b281064d56eba2b76551ade5662e25996ed91a06b8e103ffc3d8a",
+      "source": "backend/experiments/b1-activity-qualifiers/bindingdb/target_model_evidence.json"
+    },
+    {
+      "absent_fields": [],
+      "count_origin": "inferred_unique_aggregate_counts",
+      "matrix": [
+        [
+          0,
+          0
+        ],
+        [
+          0,
+          5
+        ]
+      ],
+      "n": 5,
+      "pointer": "/profiles/COX-2/external_validation/applicability_domain/performance_by_status/OUT_OF_DOMAIN/metrics",
+      "sha256": "f4d375ca7f9b281064d56eba2b76551ade5662e25996ed91a06b8e103ffc3d8a",
+      "source": "backend/experiments/b1-activity-qualifiers/bindingdb/target_model_evidence.json"
+    },
+    {
+      "absent_fields": [],
+      "count_origin": "archived_matrix",
+      "matrix": [
+        [
+          29,
+          5
+        ],
+        [
+          9,
+          2
+        ]
+      ],
+      "n": 45,
+      "pointer": "/profiles/MAO-B/external_validation/metrics",
+      "sha256": "f4d375ca7f9b281064d56eba2b76551ade5662e25996ed91a06b8e103ffc3d8a",
+      "source": "backend/experiments/b1-activity-qualifiers/bindingdb/target_model_evidence.json"
+    },
+    {
+      "absent_fields": [],
+      "count_origin": "inferred_unique_aggregate_counts",
+      "matrix": [
+        [
+          7,
+          2
+        ],
+        [
+          0,
+          0
+        ]
+      ],
+      "n": 9,
+      "pointer": "/profiles/MAO-B/external_validation/applicability_domain/performance_by_status/BORDERLINE/metrics",
+      "sha256": "f4d375ca7f9b281064d56eba2b76551ade5662e25996ed91a06b8e103ffc3d8a",
+      "source": "backend/experiments/b1-activity-qualifiers/bindingdb/target_model_evidence.json"
+    },
+    {
+      "absent_fields": [],
+      "count_origin": "inferred_unique_aggregate_counts",
+      "matrix": [
+        [
+          20,
+          3
+        ],
+        [
+          1,
+          2
+        ]
+      ],
+      "n": 26,
+      "pointer": "/profiles/MAO-B/external_validation/applicability_domain/performance_by_status/IN_DOMAIN/metrics",
+      "sha256": "f4d375ca7f9b281064d56eba2b76551ade5662e25996ed91a06b8e103ffc3d8a",
+      "source": "backend/experiments/b1-activity-qualifiers/bindingdb/target_model_evidence.json"
+    },
+    {
+      "absent_fields": [],
+      "count_origin": "inferred_unique_aggregate_counts",
+      "matrix": [
+        [
+          2,
+          0
+        ],
+        [
+          8,
+          0
+        ]
+      ],
+      "n": 10,
+      "pointer": "/profiles/MAO-B/external_validation/applicability_domain/performance_by_status/OUT_OF_DOMAIN/metrics",
+      "sha256": "f4d375ca7f9b281064d56eba2b76551ade5662e25996ed91a06b8e103ffc3d8a",
+      "source": "backend/experiments/b1-activity-qualifiers/bindingdb/target_model_evidence.json"
+    },
+    {
+      "absent_fields": [],
+      "count_origin": "archived_1x1_with_active_truth_margin",
+      "matrix": [
+        [
+          0,
+          0
+        ],
+        [
+          0,
+          6
+        ]
+      ],
+      "n": 6,
+      "pointer": "/profiles/VISFATIN/external_validation/metrics",
+      "sha256": "f4d375ca7f9b281064d56eba2b76551ade5662e25996ed91a06b8e103ffc3d8a",
+      "source": "backend/experiments/b1-activity-qualifiers/bindingdb/target_model_evidence.json"
+    },
+    {
+      "absent_fields": [],
+      "count_origin": "inferred_unique_aggregate_counts",
+      "matrix": [
+        [
+          0,
+          0
+        ],
+        [
+          0,
+          6
+        ]
+      ],
+      "n": 6,
+      "pointer": "/profiles/VISFATIN/external_validation/applicability_domain/performance_by_status/IN_DOMAIN/metrics",
+      "sha256": "f4d375ca7f9b281064d56eba2b76551ade5662e25996ed91a06b8e103ffc3d8a",
+      "source": "backend/experiments/b1-activity-qualifiers/bindingdb/target_model_evidence.json"
+    },
+    {
+      "absent_fields": [],
+      "count_origin": "archived_matrix",
+      "matrix": [
+        [
+          33,
+          71
+        ],
+        [
+          16,
+          133
+        ]
+      ],
+      "n": 253,
+      "pointer": "/AChE:BORDERLINE",
+      "sha256": "d582081fa2981d926c4d37000dc997b84b76189a99b40e8f4c5eda743e9621e1",
+      "source": "backend/experiments/b8-refit/diagnostics-seed-42/applicability_domain_performance.json"
+    },
+    {
+      "absent_fields": [],
+      "count_origin": "archived_matrix",
+      "matrix": [
+        [
+          134,
+          120
+        ],
+        [
+          20,
+          578
+        ]
+      ],
+      "n": 852,
+      "pointer": "/AChE:IN_DOMAIN",
+      "sha256": "d582081fa2981d926c4d37000dc997b84b76189a99b40e8f4c5eda743e9621e1",
+      "source": "backend/experiments/b8-refit/diagnostics-seed-42/applicability_domain_performance.json"
+    },
+    {
+      "absent_fields": [],
+      "count_origin": "archived_matrix",
+      "matrix": [
+        [
+          5,
+          16
+        ],
+        [
+          8,
+          31
+        ]
+      ],
+      "n": 60,
+      "pointer": "/AChE:OUT_OF_DOMAIN",
+      "sha256": "d582081fa2981d926c4d37000dc997b84b76189a99b40e8f4c5eda743e9621e1",
+      "source": "backend/experiments/b8-refit/diagnostics-seed-42/applicability_domain_performance.json"
+    },
+    {
+      "absent_fields": [],
+      "count_origin": "archived_matrix",
+      "matrix": [
+        [
+          9,
+          10
+        ],
+        [
+          5,
+          86
+        ]
+      ],
+      "n": 110,
+      "pointer": "/BACE1:BORDERLINE",
+      "sha256": "d582081fa2981d926c4d37000dc997b84b76189a99b40e8f4c5eda743e9621e1",
+      "source": "backend/experiments/b8-refit/diagnostics-seed-42/applicability_domain_performance.json"
+    },
+    {
+      "absent_fields": [],
+      "count_origin": "archived_matrix",
+      "matrix": [
+        [
+          78,
+          99
+        ],
+        [
+          9,
+          1255
+        ]
+      ],
+      "n": 1441,
+      "pointer": "/BACE1:IN_DOMAIN",
+      "sha256": "d582081fa2981d926c4d37000dc997b84b76189a99b40e8f4c5eda743e9621e1",
+      "source": "backend/experiments/b8-refit/diagnostics-seed-42/applicability_domain_performance.json"
+    },
+    {
+      "absent_fields": [],
+      "count_origin": "archived_matrix",
+      "matrix": [
+        [
+          6,
+          21
+        ],
+        [
+          3,
+          15
+        ]
+      ],
+      "n": 45,
+      "pointer": "/BACE1:OUT_OF_DOMAIN",
+      "sha256": "d582081fa2981d926c4d37000dc997b84b76189a99b40e8f4c5eda743e9621e1",
+      "source": "backend/experiments/b8-refit/diagnostics-seed-42/applicability_domain_performance.json"
+    },
+    {
+      "absent_fields": [],
+      "count_origin": "archived_matrix",
+      "matrix": [
+        [
+          20,
+          102
+        ],
+        [
+          8,
+          261
+        ]
+      ],
+      "n": 391,
+      "pointer": "/COX-2:BORDERLINE",
+      "sha256": "d582081fa2981d926c4d37000dc997b84b76189a99b40e8f4c5eda743e9621e1",
+      "source": "backend/experiments/b8-refit/diagnostics-seed-42/applicability_domain_performance.json"
+    },
+    {
+      "absent_fields": [],
+      "count_origin": "archived_matrix",
+      "matrix": [
+        [
+          49,
+          87
+        ],
+        [
+          12,
+          312
+        ]
+      ],
+      "n": 460,
+      "pointer": "/COX-2:IN_DOMAIN",
+      "sha256": "d582081fa2981d926c4d37000dc997b84b76189a99b40e8f4c5eda743e9621e1",
+      "source": "backend/experiments/b8-refit/diagnostics-seed-42/applicability_domain_performance.json"
+    },
+    {
+      "absent_fields": [],
+      "count_origin": "archived_matrix",
+      "matrix": [
+        [
+          11,
+          32
+        ],
+        [
+          5,
+          41
+        ]
+      ],
+      "n": 89,
+      "pointer": "/COX-2:OUT_OF_DOMAIN",
+      "sha256": "d582081fa2981d926c4d37000dc997b84b76189a99b40e8f4c5eda743e9621e1",
+      "source": "backend/experiments/b8-refit/diagnostics-seed-42/applicability_domain_performance.json"
+    },
+    {
+      "absent_fields": [],
+      "count_origin": "archived_matrix",
+      "matrix": [
+        [
+          50,
+          43
+        ],
+        [
+          20,
+          227
+        ]
+      ],
+      "n": 340,
+      "pointer": "/MAO-B:BORDERLINE",
+      "sha256": "d582081fa2981d926c4d37000dc997b84b76189a99b40e8f4c5eda743e9621e1",
+      "source": "backend/experiments/b8-refit/diagnostics-seed-42/applicability_domain_performance.json"
+    },
+    {
+      "absent_fields": [],
+      "count_origin": "archived_matrix",
+      "matrix": [
+        [
+          231,
+          73
+        ],
+        [
+          44,
+          305
+        ]
+      ],
+      "n": 653,
+      "pointer": "/MAO-B:IN_DOMAIN",
+      "sha256": "d582081fa2981d926c4d37000dc997b84b76189a99b40e8f4c5eda743e9621e1",
+      "source": "backend/experiments/b8-refit/diagnostics-seed-42/applicability_domain_performance.json"
+    },
+    {
+      "absent_fields": [],
+      "count_origin": "archived_matrix",
+      "matrix": [
+        [
+          8,
+          27
+        ],
+        [
+          8,
+          34
+        ]
+      ],
+      "n": 77,
+      "pointer": "/MAO-B:OUT_OF_DOMAIN",
+      "sha256": "d582081fa2981d926c4d37000dc997b84b76189a99b40e8f4c5eda743e9621e1",
+      "source": "backend/experiments/b8-refit/diagnostics-seed-42/applicability_domain_performance.json"
+    },
+    {
+      "absent_fields": [],
+      "count_origin": "archived_matrix",
+      "matrix": [
+        [
+          0,
+          2
+        ],
+        [
+          0,
+          8
+        ]
+      ],
+      "n": 10,
+      "pointer": "/VISFATIN:BORDERLINE",
+      "sha256": "d582081fa2981d926c4d37000dc997b84b76189a99b40e8f4c5eda743e9621e1",
+      "source": "backend/experiments/b8-refit/diagnostics-seed-42/applicability_domain_performance.json"
+    },
+    {
+      "absent_fields": [],
+      "count_origin": "archived_matrix",
+      "matrix": [
+        [
+          7,
+          14
+        ],
+        [
+          0,
+          1076
+        ]
+      ],
+      "n": 1097,
+      "pointer": "/VISFATIN:IN_DOMAIN",
+      "sha256": "d582081fa2981d926c4d37000dc997b84b76189a99b40e8f4c5eda743e9621e1",
+      "source": "backend/experiments/b8-refit/diagnostics-seed-42/applicability_domain_performance.json"
+    },
+    {
+      "absent_fields": [],
+      "count_origin": "archived_matrix",
+      "matrix": [
+        [
+          0,
+          0
+        ],
+        [
+          0,
+          1
+        ]
+      ],
+      "n": 1,
+      "pointer": "/VISFATIN:OUT_OF_DOMAIN",
+      "sha256": "d582081fa2981d926c4d37000dc997b84b76189a99b40e8f4c5eda743e9621e1",
+      "source": "backend/experiments/b8-refit/diagnostics-seed-42/applicability_domain_performance.json"
+    },
+    {
+      "absent_fields": [
+        "specificity"
+      ],
+      "count_origin": "archived_matrix",
+      "matrix": [
+        [
+          29,
+          61
+        ],
+        [
+          8,
+          136
+        ]
+      ],
+      "n": 234,
+      "pointer": "/AChE:BORDERLINE",
+      "sha256": "ae6bdebc448363df83ff06a820b459627221b640541ae43ebd1ffc225c162e71",
+      "source": "experiments/case-study-2026-08-16/validation-diagnostics/applicability_domain_performance.json"
+    },
+    {
+      "absent_fields": [
+        "specificity"
+      ],
+      "count_origin": "archived_matrix",
+      "matrix": [
+        [
+          126,
+          90
+        ],
+        [
+          31,
+          646
+        ]
+      ],
+      "n": 893,
+      "pointer": "/AChE:IN_DOMAIN",
+      "sha256": "ae6bdebc448363df83ff06a820b459627221b640541ae43ebd1ffc225c162e71",
+      "source": "experiments/case-study-2026-08-16/validation-diagnostics/applicability_domain_performance.json"
+    },
+    {
+      "absent_fields": [
+        "specificity"
+      ],
+      "count_origin": "archived_matrix",
+      "matrix": [
+        [
+          11,
+          17
+        ],
+        [
+          9,
+          49
+        ]
+      ],
+      "n": 86,
+      "pointer": "/AChE:OUT_OF_DOMAIN",
+      "sha256": "ae6bdebc448363df83ff06a820b459627221b640541ae43ebd1ffc225c162e71",
+      "source": "experiments/case-study-2026-08-16/validation-diagnostics/applicability_domain_performance.json"
+    },
+    {
+      "absent_fields": [
+        "specificity"
+      ],
+      "count_origin": "archived_matrix",
+      "matrix": [
+        [
+          6,
+          28
+        ],
+        [
+          0,
+          70
+        ]
+      ],
+      "n": 104,
+      "pointer": "/BACE1:BORDERLINE",
+      "sha256": "ae6bdebc448363df83ff06a820b459627221b640541ae43ebd1ffc225c162e71",
+      "source": "experiments/case-study-2026-08-16/validation-diagnostics/applicability_domain_performance.json"
+    },
+    {
+      "absent_fields": [
+        "specificity"
+      ],
+      "count_origin": "archived_matrix",
+      "matrix": [
+        [
+          88,
+          98
+        ],
+        [
+          28,
+          1377
+        ]
+      ],
+      "n": 1591,
+      "pointer": "/BACE1:IN_DOMAIN",
+      "sha256": "ae6bdebc448363df83ff06a820b459627221b640541ae43ebd1ffc225c162e71",
+      "source": "experiments/case-study-2026-08-16/validation-diagnostics/applicability_domain_performance.json"
+    },
+    {
+      "absent_fields": [
+        "specificity"
+      ],
+      "count_origin": "archived_matrix",
+      "matrix": [
+        [
+          2,
+          18
+        ],
+        [
+          0,
+          8
+        ]
+      ],
+      "n": 28,
+      "pointer": "/BACE1:OUT_OF_DOMAIN",
+      "sha256": "ae6bdebc448363df83ff06a820b459627221b640541ae43ebd1ffc225c162e71",
+      "source": "experiments/case-study-2026-08-16/validation-diagnostics/applicability_domain_performance.json"
+    },
+    {
+      "absent_fields": [
+        "specificity"
+      ],
+      "count_origin": "archived_matrix",
+      "matrix": [
+        [
+          9,
+          72
+        ],
+        [
+          15,
+          165
+        ]
+      ],
+      "n": 261,
+      "pointer": "/COX-2:BORDERLINE",
+      "sha256": "ae6bdebc448363df83ff06a820b459627221b640541ae43ebd1ffc225c162e71",
+      "source": "experiments/case-study-2026-08-16/validation-diagnostics/applicability_domain_performance.json"
+    },
+    {
+      "absent_fields": [
+        "specificity"
+      ],
+      "count_origin": "archived_matrix",
+      "matrix": [
+        [
+          47,
+          92
+        ],
+        [
+          32,
+          313
+        ]
+      ],
+      "n": 484,
+      "pointer": "/COX-2:IN_DOMAIN",
+      "sha256": "ae6bdebc448363df83ff06a820b459627221b640541ae43ebd1ffc225c162e71",
+      "source": "experiments/case-study-2026-08-16/validation-diagnostics/applicability_domain_performance.json"
+    },
+    {
+      "absent_fields": [
+        "specificity"
+      ],
+      "count_origin": "archived_matrix",
+      "matrix": [
+        [
+          0,
+          9
+        ],
+        [
+          1,
+          28
+        ]
+      ],
+      "n": 38,
+      "pointer": "/COX-2:OUT_OF_DOMAIN",
+      "sha256": "ae6bdebc448363df83ff06a820b459627221b640541ae43ebd1ffc225c162e71",
+      "source": "experiments/case-study-2026-08-16/validation-diagnostics/applicability_domain_performance.json"
+    },
+    {
+      "absent_fields": [
+        "specificity"
+      ],
+      "count_origin": "archived_matrix",
+      "matrix": [
+        [
+          19,
+          47
+        ],
+        [
+          8,
+          159
+        ]
+      ],
+      "n": 233,
+      "pointer": "/MAO-B:BORDERLINE",
+      "sha256": "ae6bdebc448363df83ff06a820b459627221b640541ae43ebd1ffc225c162e71",
+      "source": "experiments/case-study-2026-08-16/validation-diagnostics/applicability_domain_performance.json"
+    },
+    {
+      "absent_fields": [
+        "specificity"
+      ],
+      "count_origin": "archived_matrix",
+      "matrix": [
+        [
+          209,
+          102
+        ],
+        [
+          35,
+          452
+        ]
+      ],
+      "n": 798,
+      "pointer": "/MAO-B:IN_DOMAIN",
+      "sha256": "ae6bdebc448363df83ff06a820b459627221b640541ae43ebd1ffc225c162e71",
+      "source": "experiments/case-study-2026-08-16/validation-diagnostics/applicability_domain_performance.json"
+    },
+    {
+      "absent_fields": [
+        "specificity"
+      ],
+      "count_origin": "archived_matrix",
+      "matrix": [
+        [
+          2,
+          37
+        ],
+        [
+          0,
+          33
+        ]
+      ],
+      "n": 72,
+      "pointer": "/MAO-B:OUT_OF_DOMAIN",
+      "sha256": "ae6bdebc448363df83ff06a820b459627221b640541ae43ebd1ffc225c162e71",
+      "source": "experiments/case-study-2026-08-16/validation-diagnostics/applicability_domain_performance.json"
+    },
+    {
+      "absent_fields": [
+        "specificity"
+      ],
+      "count_origin": "archived_matrix",
+      "matrix": [
+        [
+          1,
+          1
+        ],
+        [
+          0,
+          28
+        ]
+      ],
+      "n": 30,
+      "pointer": "/VISFATIN:BORDERLINE",
+      "sha256": "ae6bdebc448363df83ff06a820b459627221b640541ae43ebd1ffc225c162e71",
+      "source": "experiments/case-study-2026-08-16/validation-diagnostics/applicability_domain_performance.json"
+    },
+    {
+      "absent_fields": [
+        "specificity"
+      ],
+      "count_origin": "archived_matrix",
+      "matrix": [
+        [
+          2,
+          9
+        ],
+        [
+          5,
+          856
+        ]
+      ],
+      "n": 872,
+      "pointer": "/VISFATIN:IN_DOMAIN",
+      "sha256": "ae6bdebc448363df83ff06a820b459627221b640541ae43ebd1ffc225c162e71",
+      "source": "experiments/case-study-2026-08-16/validation-diagnostics/applicability_domain_performance.json"
+    },
+    {
+      "absent_fields": [
+        "specificity"
+      ],
+      "count_origin": "archived_matrix",
+      "matrix": [
+        [
+          0,
+          1
+        ],
+        [
+          0,
+          2
+        ]
+      ],
+      "n": 3,
+      "pointer": "/VISFATIN:OUT_OF_DOMAIN",
+      "sha256": "ae6bdebc448363df83ff06a820b459627221b640541ae43ebd1ffc225c162e71",
+      "source": "experiments/case-study-2026-08-16/validation-diagnostics/applicability_domain_performance.json"
+    }
+  ],
+  "policy_version": "P0-13-v1",
+  "retained_zeros": [
+    {
+      "count_origin": "inferred_unique_aggregate_counts",
+      "field": "/profiles/BACE1/external_validation/applicability_domain/performance_by_status/OUT_OF_DOMAIN/metrics/mcc",
+      "matrix": [
+        [
+          1,
+          6
+        ],
+        [
+          1,
+          6
+        ]
+      ],
+      "n": 14,
+      "prior": 0.0,
+      "reason": null,
+      "sha256": "f4d375ca7f9b281064d56eba2b76551ade5662e25996ed91a06b8e103ffc3d8a",
+      "source": "backend/experiments/b1-activity-qualifiers/bindingdb/target_model_evidence.json",
+      "supported": 0.0
+    },
+    {
+      "count_origin": "inferred_unique_aggregate_counts",
+      "field": "/profiles/COX-2/external_validation/applicability_domain/performance_by_status/BORDERLINE/metrics/specificity",
+      "matrix": [
+        [
+          0,
+          4
+        ],
+        [
+          1,
+          11
+        ]
+      ],
+      "n": 16,
+      "prior": 0.0,
+      "reason": null,
+      "sha256": "f4d375ca7f9b281064d56eba2b76551ade5662e25996ed91a06b8e103ffc3d8a",
+      "source": "backend/experiments/b1-activity-qualifiers/bindingdb/target_model_evidence.json",
+      "supported": 0.0
+    },
+    {
+      "count_origin": "inferred_unique_aggregate_counts",
+      "field": "/profiles/COX-2/external_validation/applicability_domain/performance_by_status/IN_DOMAIN/metrics/precision",
+      "matrix": [
+        [
+          2,
+          12
+        ],
+        [
+          0,
+          0
+        ]
+      ],
+      "n": 14,
+      "prior": 0.0,
+      "reason": null,
+      "sha256": "f4d375ca7f9b281064d56eba2b76551ade5662e25996ed91a06b8e103ffc3d8a",
+      "source": "backend/experiments/b1-activity-qualifiers/bindingdb/target_model_evidence.json",
+      "supported": 0.0
+    },
+    {
+      "count_origin": "inferred_unique_aggregate_counts",
+      "field": "/profiles/COX-2/external_validation/applicability_domain/performance_by_status/IN_DOMAIN/metrics/f1",
+      "matrix": [
+        [
+          2,
+          12
+        ],
+        [
+          0,
+          0
+        ]
+      ],
+      "n": 14,
+      "prior": 0.0,
+      "reason": null,
+      "sha256": "f4d375ca7f9b281064d56eba2b76551ade5662e25996ed91a06b8e103ffc3d8a",
+      "source": "backend/experiments/b1-activity-qualifiers/bindingdb/target_model_evidence.json",
+      "supported": 0.0
+    },
+    {
+      "count_origin": "inferred_unique_aggregate_counts",
+      "field": "/profiles/MAO-B/external_validation/applicability_domain/performance_by_status/BORDERLINE/metrics/precision",
+      "matrix": [
+        [
+          7,
+          2
+        ],
+        [
+          0,
+          0
+        ]
+      ],
+      "n": 9,
+      "prior": 0.0,
+      "reason": null,
+      "sha256": "f4d375ca7f9b281064d56eba2b76551ade5662e25996ed91a06b8e103ffc3d8a",
+      "source": "backend/experiments/b1-activity-qualifiers/bindingdb/target_model_evidence.json",
+      "supported": 0.0
+    },
+    {
+      "count_origin": "inferred_unique_aggregate_counts",
+      "field": "/profiles/MAO-B/external_validation/applicability_domain/performance_by_status/BORDERLINE/metrics/f1",
+      "matrix": [
+        [
+          7,
+          2
+        ],
+        [
+          0,
+          0
+        ]
+      ],
+      "n": 9,
+      "prior": 0.0,
+      "reason": null,
+      "sha256": "f4d375ca7f9b281064d56eba2b76551ade5662e25996ed91a06b8e103ffc3d8a",
+      "source": "backend/experiments/b1-activity-qualifiers/bindingdb/target_model_evidence.json",
+      "supported": 0.0
+    },
+    {
+      "count_origin": "inferred_unique_aggregate_counts",
+      "field": "/profiles/MAO-B/external_validation/applicability_domain/performance_by_status/OUT_OF_DOMAIN/metrics/recall",
+      "matrix": [
+        [
+          2,
+          0
+        ],
+        [
+          8,
+          0
+        ]
+      ],
+      "n": 10,
+      "prior": 0.0,
+      "reason": null,
+      "sha256": "f4d375ca7f9b281064d56eba2b76551ade5662e25996ed91a06b8e103ffc3d8a",
+      "source": "backend/experiments/b1-activity-qualifiers/bindingdb/target_model_evidence.json",
+      "supported": 0.0
+    },
+    {
+      "count_origin": "inferred_unique_aggregate_counts",
+      "field": "/profiles/MAO-B/external_validation/applicability_domain/performance_by_status/OUT_OF_DOMAIN/metrics/f1",
+      "matrix": [
+        [
+          2,
+          0
+        ],
+        [
+          8,
+          0
+        ]
+      ],
+      "n": 10,
+      "prior": 0.0,
+      "reason": null,
+      "sha256": "f4d375ca7f9b281064d56eba2b76551ade5662e25996ed91a06b8e103ffc3d8a",
+      "source": "backend/experiments/b1-activity-qualifiers/bindingdb/target_model_evidence.json",
+      "supported": 0.0
+    },
+    {
+      "count_origin": "archived_matrix",
+      "field": "/VISFATIN:BORDERLINE/specificity",
+      "matrix": [
+        [
+          0,
+          2
+        ],
+        [
+          0,
+          8
+        ]
+      ],
+      "n": 10,
+      "prior": 0.0,
+      "reason": null,
+      "sha256": "d582081fa2981d926c4d37000dc997b84b76189a99b40e8f4c5eda743e9621e1",
+      "source": "backend/experiments/b8-refit/diagnostics-seed-42/applicability_domain_performance.json",
+      "supported": 0.0
+    }
+  ],
+  "scalar_changes": [
+    {
+      "count_origin": "inferred_unique_aggregate_counts",
+      "field": "/profiles/COX-2/external_validation/applicability_domain/performance_by_status/IN_DOMAIN/metrics/recall",
+      "matrix": [
+        [
+          2,
+          12
+        ],
+        [
+          0,
+          0
+        ]
+      ],
+      "n": 14,
+      "prior": 0.0,
+      "reason": "NO_ACTUAL_ACTIVE",
+      "sha256": "f4d375ca7f9b281064d56eba2b76551ade5662e25996ed91a06b8e103ffc3d8a",
+      "source": "backend/experiments/b1-activity-qualifiers/bindingdb/target_model_evidence.json",
+      "supported": null
+    },
+    {
+      "count_origin": "inferred_unique_aggregate_counts",
+      "field": "/profiles/COX-2/external_validation/applicability_domain/performance_by_status/IN_DOMAIN/metrics/balanced_accuracy",
+      "matrix": [
+        [
+          2,
+          12
+        ],
+        [
+          0,
+          0
+        ]
+      ],
+      "n": 14,
+      "prior": 0.14285714285714285,
+      "reason": "ONE_CLASS_TRUTH",
+      "sha256": "f4d375ca7f9b281064d56eba2b76551ade5662e25996ed91a06b8e103ffc3d8a",
+      "source": "backend/experiments/b1-activity-qualifiers/bindingdb/target_model_evidence.json",
+      "supported": null
+    },
+    {
+      "count_origin": "inferred_unique_aggregate_counts",
+      "field": "/profiles/COX-2/external_validation/applicability_domain/performance_by_status/IN_DOMAIN/metrics/mcc",
+      "matrix": [
+        [
+          2,
+          12
+        ],
+        [
+          0,
+          0
+        ]
+      ],
+      "n": 14,
+      "prior": 0.0,
+      "reason": "ONE_CLASS_TRUTH",
+      "sha256": "f4d375ca7f9b281064d56eba2b76551ade5662e25996ed91a06b8e103ffc3d8a",
+      "source": "backend/experiments/b1-activity-qualifiers/bindingdb/target_model_evidence.json",
+      "supported": null
+    },
+    {
+      "count_origin": "inferred_unique_aggregate_counts",
+      "field": "/profiles/COX-2/external_validation/applicability_domain/performance_by_status/OUT_OF_DOMAIN/metrics/specificity",
+      "matrix": [
+        [
+          0,
+          0
+        ],
+        [
+          0,
+          5
+        ]
+      ],
+      "n": 5,
+      "prior": 0.0,
+      "reason": "NO_ACTUAL_INACTIVE",
+      "sha256": "f4d375ca7f9b281064d56eba2b76551ade5662e25996ed91a06b8e103ffc3d8a",
+      "source": "backend/experiments/b1-activity-qualifiers/bindingdb/target_model_evidence.json",
+      "supported": null
+    },
+    {
+      "count_origin": "inferred_unique_aggregate_counts",
+      "field": "/profiles/COX-2/external_validation/applicability_domain/performance_by_status/OUT_OF_DOMAIN/metrics/balanced_accuracy",
+      "matrix": [
+        [
+          0,
+          0
+        ],
+        [
+          0,
+          5
+        ]
+      ],
+      "n": 5,
+      "prior": 1.0,
+      "reason": "ONE_CLASS_TRUTH",
+      "sha256": "f4d375ca7f9b281064d56eba2b76551ade5662e25996ed91a06b8e103ffc3d8a",
+      "source": "backend/experiments/b1-activity-qualifiers/bindingdb/target_model_evidence.json",
+      "supported": null
+    },
+    {
+      "count_origin": "inferred_unique_aggregate_counts",
+      "field": "/profiles/COX-2/external_validation/applicability_domain/performance_by_status/OUT_OF_DOMAIN/metrics/mcc",
+      "matrix": [
+        [
+          0,
+          0
+        ],
+        [
+          0,
+          5
+        ]
+      ],
+      "n": 5,
+      "prior": 0.0,
+      "reason": "ONE_CLASS_TRUTH",
+      "sha256": "f4d375ca7f9b281064d56eba2b76551ade5662e25996ed91a06b8e103ffc3d8a",
+      "source": "backend/experiments/b1-activity-qualifiers/bindingdb/target_model_evidence.json",
+      "supported": null
+    },
+    {
+      "count_origin": "inferred_unique_aggregate_counts",
+      "field": "/profiles/MAO-B/external_validation/applicability_domain/performance_by_status/BORDERLINE/metrics/recall",
+      "matrix": [
+        [
+          7,
+          2
+        ],
+        [
+          0,
+          0
+        ]
+      ],
+      "n": 9,
+      "prior": 0.0,
+      "reason": "NO_ACTUAL_ACTIVE",
+      "sha256": "f4d375ca7f9b281064d56eba2b76551ade5662e25996ed91a06b8e103ffc3d8a",
+      "source": "backend/experiments/b1-activity-qualifiers/bindingdb/target_model_evidence.json",
+      "supported": null
+    },
+    {
+      "count_origin": "inferred_unique_aggregate_counts",
+      "field": "/profiles/MAO-B/external_validation/applicability_domain/performance_by_status/BORDERLINE/metrics/balanced_accuracy",
+      "matrix": [
+        [
+          7,
+          2
+        ],
+        [
+          0,
+          0
+        ]
+      ],
+      "n": 9,
+      "prior": 0.7777777777777778,
+      "reason": "ONE_CLASS_TRUTH",
+      "sha256": "f4d375ca7f9b281064d56eba2b76551ade5662e25996ed91a06b8e103ffc3d8a",
+      "source": "backend/experiments/b1-activity-qualifiers/bindingdb/target_model_evidence.json",
+      "supported": null
+    },
+    {
+      "count_origin": "inferred_unique_aggregate_counts",
+      "field": "/profiles/MAO-B/external_validation/applicability_domain/performance_by_status/BORDERLINE/metrics/mcc",
+      "matrix": [
+        [
+          7,
+          2
+        ],
+        [
+          0,
+          0
+        ]
+      ],
+      "n": 9,
+      "prior": 0.0,
+      "reason": "ONE_CLASS_TRUTH",
+      "sha256": "f4d375ca7f9b281064d56eba2b76551ade5662e25996ed91a06b8e103ffc3d8a",
+      "source": "backend/experiments/b1-activity-qualifiers/bindingdb/target_model_evidence.json",
+      "supported": null
+    },
+    {
+      "count_origin": "inferred_unique_aggregate_counts",
+      "field": "/profiles/MAO-B/external_validation/applicability_domain/performance_by_status/OUT_OF_DOMAIN/metrics/precision",
+      "matrix": [
+        [
+          2,
+          0
+        ],
+        [
+          8,
+          0
+        ]
+      ],
+      "n": 10,
+      "prior": 0.0,
+      "reason": "NO_PREDICTED_ACTIVE",
+      "sha256": "f4d375ca7f9b281064d56eba2b76551ade5662e25996ed91a06b8e103ffc3d8a",
+      "source": "backend/experiments/b1-activity-qualifiers/bindingdb/target_model_evidence.json",
+      "supported": null
+    },
+    {
+      "count_origin": "inferred_unique_aggregate_counts",
+      "field": "/profiles/MAO-B/external_validation/applicability_domain/performance_by_status/OUT_OF_DOMAIN/metrics/mcc",
+      "matrix": [
+        [
+          2,
+          0
+        ],
+        [
+          8,
+          0
+        ]
+      ],
+      "n": 10,
+      "prior": 0.0,
+      "reason": "CONSTANT_PREDICTIONS",
+      "sha256": "f4d375ca7f9b281064d56eba2b76551ade5662e25996ed91a06b8e103ffc3d8a",
+      "source": "backend/experiments/b1-activity-qualifiers/bindingdb/target_model_evidence.json",
+      "supported": null
+    },
+    {
+      "count_origin": "archived_1x1_with_active_truth_margin",
+      "field": "/profiles/VISFATIN/external_validation/metrics/balanced_accuracy",
+      "matrix": [
+        [
+          0,
+          0
+        ],
+        [
+          0,
+          6
+        ]
+      ],
+      "n": 6,
+      "prior": 1.0,
+      "reason": "ONE_CLASS_TRUTH",
+      "sha256": "f4d375ca7f9b281064d56eba2b76551ade5662e25996ed91a06b8e103ffc3d8a",
+      "source": "backend/experiments/b1-activity-qualifiers/bindingdb/target_model_evidence.json",
+      "supported": null
+    },
+    {
+      "count_origin": "archived_1x1_with_active_truth_margin",
+      "field": "/profiles/VISFATIN/external_validation/metrics/mcc",
+      "matrix": [
+        [
+          0,
+          0
+        ],
+        [
+          0,
+          6
+        ]
+      ],
+      "n": 6,
+      "prior": 0.0,
+      "reason": "ONE_CLASS_TRUTH",
+      "sha256": "f4d375ca7f9b281064d56eba2b76551ade5662e25996ed91a06b8e103ffc3d8a",
+      "source": "backend/experiments/b1-activity-qualifiers/bindingdb/target_model_evidence.json",
+      "supported": null
+    },
+    {
+      "count_origin": "inferred_unique_aggregate_counts",
+      "field": "/profiles/VISFATIN/external_validation/applicability_domain/performance_by_status/IN_DOMAIN/metrics/specificity",
+      "matrix": [
+        [
+          0,
+          0
+        ],
+        [
+          0,
+          6
+        ]
+      ],
+      "n": 6,
+      "prior": 0.0,
+      "reason": "NO_ACTUAL_INACTIVE",
+      "sha256": "f4d375ca7f9b281064d56eba2b76551ade5662e25996ed91a06b8e103ffc3d8a",
+      "source": "backend/experiments/b1-activity-qualifiers/bindingdb/target_model_evidence.json",
+      "supported": null
+    },
+    {
+      "count_origin": "inferred_unique_aggregate_counts",
+      "field": "/profiles/VISFATIN/external_validation/applicability_domain/performance_by_status/IN_DOMAIN/metrics/balanced_accuracy",
+      "matrix": [
+        [
+          0,
+          0
+        ],
+        [
+          0,
+          6
+        ]
+      ],
+      "n": 6,
+      "prior": 1.0,
+      "reason": "ONE_CLASS_TRUTH",
+      "sha256": "f4d375ca7f9b281064d56eba2b76551ade5662e25996ed91a06b8e103ffc3d8a",
+      "source": "backend/experiments/b1-activity-qualifiers/bindingdb/target_model_evidence.json",
+      "supported": null
+    },
+    {
+      "count_origin": "inferred_unique_aggregate_counts",
+      "field": "/profiles/VISFATIN/external_validation/applicability_domain/performance_by_status/IN_DOMAIN/metrics/mcc",
+      "matrix": [
+        [
+          0,
+          0
+        ],
+        [
+          0,
+          6
+        ]
+      ],
+      "n": 6,
+      "prior": 0.0,
+      "reason": "ONE_CLASS_TRUTH",
+      "sha256": "f4d375ca7f9b281064d56eba2b76551ade5662e25996ed91a06b8e103ffc3d8a",
+      "source": "backend/experiments/b1-activity-qualifiers/bindingdb/target_model_evidence.json",
+      "supported": null
+    },
+    {
+      "count_origin": "archived_matrix",
+      "field": "/VISFATIN:BORDERLINE/mcc",
+      "matrix": [
+        [
+          0,
+          2
+        ],
+        [
+          0,
+          8
+        ]
+      ],
+      "n": 10,
+      "prior": 0.0,
+      "reason": "CONSTANT_PREDICTIONS",
+      "sha256": "d582081fa2981d926c4d37000dc997b84b76189a99b40e8f4c5eda743e9621e1",
+      "source": "backend/experiments/b8-refit/diagnostics-seed-42/applicability_domain_performance.json",
+      "supported": null
+    },
+    {
+      "count_origin": "archived_matrix",
+      "field": "/VISFATIN:OUT_OF_DOMAIN/specificity",
+      "matrix": [
+        [
+          0,
+          0
+        ],
+        [
+          0,
+          1
+        ]
+      ],
+      "n": 1,
+      "prior": 0.0,
+      "reason": "NO_ACTUAL_INACTIVE",
+      "sha256": "d582081fa2981d926c4d37000dc997b84b76189a99b40e8f4c5eda743e9621e1",
+      "source": "backend/experiments/b8-refit/diagnostics-seed-42/applicability_domain_performance.json",
+      "supported": null
+    },
+    {
+      "count_origin": "archived_matrix",
+      "field": "/VISFATIN:OUT_OF_DOMAIN/balanced_accuracy",
+      "matrix": [
+        [
+          0,
+          0
+        ],
+        [
+          0,
+          1
+        ]
+      ],
+      "n": 1,
+      "prior": 1.0,
+      "reason": "ONE_CLASS_TRUTH",
+      "sha256": "d582081fa2981d926c4d37000dc997b84b76189a99b40e8f4c5eda743e9621e1",
+      "source": "backend/experiments/b8-refit/diagnostics-seed-42/applicability_domain_performance.json",
+      "supported": null
+    },
+    {
+      "count_origin": "archived_matrix",
+      "field": "/VISFATIN:OUT_OF_DOMAIN/mcc",
+      "matrix": [
+        [
+          0,
+          0
+        ],
+        [
+          0,
+          1
+        ]
+      ],
+      "n": 1,
+      "prior": 0.0,
+      "reason": "ONE_CLASS_TRUTH",
+      "sha256": "d582081fa2981d926c4d37000dc997b84b76189a99b40e8f4c5eda743e9621e1",
+      "source": "backend/experiments/b8-refit/diagnostics-seed-42/applicability_domain_performance.json",
+      "supported": null
+    },
+    {
+      "count_origin": "archived_matrix",
+      "field": "/VISFATIN:OUT_OF_DOMAIN/mcc",
+      "matrix": [
+        [
+          0,
+          1
+        ],
+        [
+          0,
+          2
+        ]
+      ],
+      "n": 3,
+      "prior": 0.0,
+      "reason": "CONSTANT_PREDICTIONS",
+      "sha256": "ae6bdebc448363df83ff06a820b459627221b640541ae43ebd1ffc225c162e71",
+      "source": "experiments/case-study-2026-08-16/validation-diagnostics/applicability_domain_performance.json",
+      "supported": null
+    }
+  ],
+  "schema": "P0-13-ledger-v1",
+  "scope": "Historical aggregate support only. No ordered calls, score replay, sensitivity or new bounds.",
+  "summary": {
+    "backend/experiments/b1-activity-qualifiers/bindingdb/target_model_evidence.json": {
+      "panels": 18,
+      "retained_zeros": 8,
+      "scalar_changes": 16,
+      "unsupported_intervals": 3
+    },
+    "backend/experiments/b8-refit/diagnostics-seed-42/applicability_domain_performance.json": {
+      "panels": 15,
+      "retained_zeros": 1,
+      "scalar_changes": 4,
+      "unsupported_intervals": 0
+    },
+    "experiments/case-study-2026-08-16/validation-diagnostics/applicability_domain_performance.json": {
+      "panels": 15,
+      "retained_zeros": 0,
+      "scalar_changes": 1,
+      "unsupported_intervals": 0
+    }
+  },
+  "unsupported_intervals": [
+    {
+      "action": "SUPPRESS_ONLY",
+      "count_origin": "archived_1x1_with_active_truth_margin",
+      "field": "/profiles/VISFATIN/external_validation/metrics/bootstrap_confidence_intervals/specificity",
+      "matrix": [
+        [
+          0,
+          0
+        ],
+        [
+          0,
+          6
+        ]
+      ],
+      "n": 6,
+      "prior": [
+        0.0,
+        0.0
+      ],
+      "reason": "NO_ACTUAL_INACTIVE",
+      "sha256": "f4d375ca7f9b281064d56eba2b76551ade5662e25996ed91a06b8e103ffc3d8a",
+      "source": "backend/experiments/b1-activity-qualifiers/bindingdb/target_model_evidence.json",
+      "supported": null
+    },
+    {
+      "action": "SUPPRESS_ONLY",
+      "count_origin": "archived_1x1_with_active_truth_margin",
+      "field": "/profiles/VISFATIN/external_validation/metrics/bootstrap_confidence_intervals/balanced_accuracy",
+      "matrix": [
+        [
+          0,
+          0
+        ],
+        [
+          0,
+          6
+        ]
+      ],
+      "n": 6,
+      "prior": [
+        1.0,
+        1.0
+      ],
+      "reason": "ONE_CLASS_TRUTH",
+      "sha256": "f4d375ca7f9b281064d56eba2b76551ade5662e25996ed91a06b8e103ffc3d8a",
+      "source": "backend/experiments/b1-activity-qualifiers/bindingdb/target_model_evidence.json",
+      "supported": null
+    },
+    {
+      "action": "SUPPRESS_ONLY",
+      "count_origin": "archived_1x1_with_active_truth_margin",
+      "field": "/profiles/VISFATIN/external_validation/metrics/bootstrap_confidence_intervals/mcc",
+      "matrix": [
+        [
+          0,
+          0
+        ],
+        [
+          0,
+          6
+        ]
+      ],
+      "n": 6,
+      "prior": [
+        0.0,
+        0.0
+      ],
+      "reason": "ONE_CLASS_TRUTH",
+      "sha256": "f4d375ca7f9b281064d56eba2b76551ade5662e25996ed91a06b8e103ffc3d8a",
+      "source": "backend/experiments/b1-activity-qualifiers/bindingdb/target_model_evidence.json",
+      "supported": null
+    }
+  ]
+}

@@ -40,10 +40,10 @@ from experiments.run_benchmark import (  # noqa: E402
     prepare_benchmark_frame,
     prepare_split,
     sha256_file,
+    scalar_row,
+    seed_summary,
 )
-
-
-METRICS = ("accuracy", "balanced_accuracy", "precision", "recall", "f1", "mcc", "roc_auc", "pr_auc")
+from services.evaluation import METRICS, POLICY_VERSION  # noqa: E402
 
 
 def permute_labels(frame: pd.DataFrame, seed: int) -> pd.DataFrame:
@@ -119,13 +119,15 @@ def main(args: argparse.Namespace) -> dict:
     seeds = [int(value.strip()) for value in args.seeds.split(",") if value.strip()]
     if not seeds:
         raise ValueError("At least one seed is required")
+    if len(set(seeds)) != len(seeds):
+        raise ValueError("Seeds must be unique.")
     started = time.perf_counter()
     runs = {}
     for seed in seeds:
         seed_dir = output_dir / f"seed-{seed}"
         seed_dir.mkdir(parents=True, exist_ok=True)
         payload = run_single(input_path, output_dir, seed, args.n_estimators)
-        (seed_dir / "results.json").write_text(json.dumps(payload["results"], indent=2, sort_keys=True) + "\n", encoding="utf-8")
+        (seed_dir / "results.json").write_text(json.dumps(payload["results"], allow_nan=False, indent=2, sort_keys=True) + "\n", encoding="utf-8")
         manifest = {
             "purpose": "Global y-randomization molecular-feature chance-correlation check with target encoding disabled; not external validation or model selection.",
             **payload,
@@ -137,7 +139,7 @@ def main(args: argparse.Namespace) -> dict:
                 "rdkit": rdBase.rdkitVersion,
             },
         }
-        (seed_dir / "manifest.json").write_text(json.dumps(manifest, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+        (seed_dir / "manifest.json").write_text(json.dumps(manifest, allow_nan=False, indent=2, sort_keys=True) + "\n", encoding="utf-8")
         runs[str(seed)] = manifest
 
     summary = {
@@ -145,12 +147,10 @@ def main(args: argparse.Namespace) -> dict:
         "seeds": seeds,
         "model": "RandomForestClassifier",
         "configuration": {"n_estimators": args.n_estimators, "split_strategy": "scaffold", "one_hot_column": None},
-        "runs": {seed: {metric: payload["results"][metric] for metric in METRICS} for seed, payload in runs.items()},
+        "policy_version": POLICY_VERSION,
+        "runs": {seed: scalar_row(payload["results"]) for seed, payload in runs.items()},
         "aggregate": {
-            metric: {
-                "mean": float(np.mean([runs[str(seed)]["results"][metric] for seed in seeds])),
-                "sample_std": float(np.std([runs[str(seed)]["results"][metric] for seed in seeds], ddof=1)) if len(seeds) > 1 else 0.0,
-            }
+            metric: seed_summary([runs[str(seed)]["results"] for seed in seeds], metric)
             for metric in METRICS
         },
         "input": {
@@ -160,12 +160,12 @@ def main(args: argparse.Namespace) -> dict:
         },
         "runtime_seconds": round(time.perf_counter() - started, 3),
     }
-    (output_dir / "summary.json").write_text(json.dumps(summary, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    (output_dir / "summary.json").write_text(json.dumps(summary, allow_nan=False, indent=2, sort_keys=True) + "\n", encoding="utf-8")
     with (output_dir / "summary.csv").open("w", encoding="utf-8", newline="") as handle:
-        writer = csv.DictWriter(handle, fieldnames=["seed", *METRICS])
+        writer = csv.DictWriter(handle, fieldnames=["seed", *summary["runs"][str(seeds[0])]])
         writer.writeheader()
         for seed in seeds:
-            writer.writerow({"seed": seed, **{metric: runs[str(seed)]["results"][metric] for metric in METRICS}})
+            writer.writerow({"seed": seed, **summary["runs"][str(seed)]})
     return summary
 
 
@@ -179,4 +179,4 @@ def parse_args() -> argparse.Namespace:
 
 
 if __name__ == "__main__":
-    print(json.dumps(main(parse_args()), indent=2, sort_keys=True))
+    print(json.dumps(main(parse_args()), allow_nan=False, indent=2, sort_keys=True))

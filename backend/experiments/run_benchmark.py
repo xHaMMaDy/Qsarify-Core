@@ -14,7 +14,9 @@ import argparse
 import hashlib
 import json
 import platform
+import statistics
 import sys
+from collections import Counter
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -25,14 +27,6 @@ import sklearn
 from imblearn.combine import SMOTETomek
 from imblearn.over_sampling import SMOTE
 from sklearn.impute import SimpleImputer
-from sklearn.metrics import (
-    average_precision_score,
-    classification_report,
-    confusion_matrix,
-    precision_recall_curve,
-    roc_auc_score,
-    roc_curve,
-)
 from sklearn.model_selection import train_test_split
 from sklearn.model_selection import GroupShuffleSplit
 from sklearn.preprocessing import OneHotEncoder
@@ -58,7 +52,7 @@ from services.activity_curation import (  # noqa: E402
     normalize_activity_records,
 )
 from services.curation import curate_smiles  # noqa: E402
-from services.evaluation import calculate_classification_metrics  # noqa: E402
+from services.evaluation import METRICS, evaluate_binary  # noqa: E402
 
 
 DEFAULT_DESCRIPTOR_NAMES = ["MolWt", "MolLogP", "NumHDonors", "NumHAcceptors", "TPSA"]
@@ -270,10 +264,6 @@ def build_features(
 
     y = clean["bioactivity_class"].map({"Active": 1, "Inactive": 0}).astype(int)
     scaffolds = clean["mol"].map(scaffold_key)
-    train_indices, _ = get_split_indices(
-        clean.index.to_numpy(), y, test_size=split_test_size, seed=split_seed,
-        split_strategy=split_strategy, groups=scaffolds,
-    )
 
     feature_parts: list[pd.DataFrame] = []
     feature_metadata = {
@@ -306,6 +296,11 @@ def build_features(
     if one_hot_column:
         if one_hot_column not in clean.columns:
             raise ValueError(f"One-hot column '{one_hot_column}' is not present in the input.")
+        # External and leave-target-out panels require no artificial split.
+        train_indices, _ = get_split_indices(
+            clean.index.to_numpy(), y, test_size=split_test_size, seed=split_seed,
+            split_strategy=split_strategy, groups=scaffolds,
+        )
         encoder = OneHotEncoder(handle_unknown="ignore", sparse_output=False)
         train_categories = clean.loc[train_indices, [one_hot_column]].fillna("<missing>")
         all_categories = clean[[one_hot_column]].fillna("<missing>")
@@ -366,7 +361,6 @@ def prepare_split(
         "resampling": bool(use_resampling),
         "split_strategy": split_strategy,
         "train_rows_before_resampling": int(len(X_train)),
-        "test_rows": int(len(X_test)),
     }
     if split_strategy == "scaffold":
         scaffold_keys = X.attrs["scaffold_keys"]
@@ -394,46 +388,138 @@ def prepare_split(
         X_train = pd.DataFrame(X_resampled, columns=X.columns)
         y_train = pd.Series(y_resampled, name=y.name)
 
+    metadata["test_rows"] = int(len(y_test))
     metadata["train_rows_after_resampling"] = int(len(X_train))
     metadata["train_class_distribution"] = {str(k): int(v) for k, v in y_train.value_counts().sort_index().items()}
     metadata["test_class_distribution"] = {str(k): int(v) for k, v in y_test.value_counts().sort_index().items()}
     return X_train, X_test, y_train, y_test, metadata
 
 
+def prediction_inputs(model, features):
+    """Keep the complete estimator matrix and its actual column order.
+
+    A classifier's predict_proba must return a matrix. Only direct callers
+    supplying known P(Active) vectors can use the evaluator's vector API.
+    """
+    if not len(features):
+        return [], None, None
+    predictions = model.predict(features)
+    try:
+        predict_proba = getattr(model, "predict_proba", None)
+        if predict_proba is None:
+            return predictions, None, None
+        scores = predict_proba(features)
+        order = getattr(model, "classes_", None)
+        if scores is not None and np.ndim(scores) != 2:
+            scores = np.empty((len(features), 0))
+    except Exception:
+        # A failed optional prediction is invalid, distinct from no method.
+        # Pass a zero-column matrix so point and draw reasons agree.
+        scores, order = np.empty((len(features), 0)), None
+    return predictions, scores, order
+
+
+def point_metrics(truth, predictions, scores=None, *, class_order=None, include_curves=False):
+    """Retain historical top-level scalar names alongside evaluated support."""
+    result = evaluate_binary(truth, predictions, scores, class_order=class_order,
+                             include_curves=include_curves)
+    result.update(result.pop("metrics"))
+    return result
+
+
+def validated_active_scores(scores, result):
+    """Extract only after complete matrix validation, including on one-class truth."""
+    if not result["n"] or result["metric_reasons"].get("roc_auc") not in (None, "ONE_CLASS_TRUTH"):
+        return None
+    values = np.asarray(scores, dtype=float)
+    return values[:, 1] if values.ndim == 2 else values
+
+
+def score_subset(scores, result, positions):
+    """Subset aligned rows only. Propagate panel-wide optional score failures."""
+    reason = result["metric_reasons"].get("roc_auc")
+    if reason == "MISSING_PROBABILITIES":
+        return None
+    if reason == "INVALID_PROBABILITIES":
+        return np.empty((len(positions), 0))
+    return np.asarray(scores, dtype=object)[positions]
+
+
+def _class_report(result):
+    """Report class-specific denominators. Averages require all contributing rates."""
+    report = {"accuracy": result["accuracy"]}
+    reasons = {}
+    if result["accuracy"] is None:
+        reasons["accuracy"] = result["metric_reasons"]["accuracy"]
+    names = ("Inactive", "Active")
+    for i, name in enumerate(names):
+        actual = result["counts"]["actual"][str(i)]
+        predicted = result["counts"]["predicted"][str(i)]
+        hits = result["confusion_matrix"][i][i]
+        row = report[name] = {"support": actual}
+        for key, num, den, reason in (
+            ("precision", hits, predicted, "NO_PREDICTED_"),
+            ("recall", hits, actual, "NO_ACTUAL_"),
+            ("f1-score", 2 * hits, actual + predicted, "NO_ACTUAL_OR_PREDICTED_"),
+        ):
+            row[key] = num / den if den else None
+            if not den:
+                reasons[f"{name}.{key}"] = reason + name.upper()
+    for average in ("macro avg", "weighted avg"):
+        row = report[average] = {"support": result["n"]}
+        weights = [1 if average == "macro avg" else report[name]["support"] for name in names]
+        for key in ("precision", "recall", "f1-score"):
+            terms = [(report[name][key], w) for name, w in zip(names, weights) if w]
+            if not terms or any(v is None for v, _ in terms):
+                row[key] = None
+                reasons[f"{average}.{key}"] = "UNDEFINED_CLASS_METRIC" if terms else "NO_EVALUABLE_ROWS"
+            else:
+                row[key] = sum(v * w for v, w in terms) / sum(weights)
+    return report, reasons
+
+
 def evaluate_model(model, X_test: pd.DataFrame, y_test: pd.Series) -> dict:
-    y_pred = model.predict(X_test)
-    probabilities = model.predict_proba(X_test)[:, 1] if hasattr(model, "predict_proba") else None
-    metrics = calculate_classification_metrics(y_test, y_pred)
-    metrics["classification_report"] = classification_report(
-            y_test,
-            y_pred,
-            labels=[0, 1],
-            target_names=["Inactive", "Active"],
-            output_dict=True,
-            zero_division=0,
-        )
-    metrics["confusion_matrix"] = confusion_matrix(y_test, y_pred).tolist()
-    if probabilities is not None and len(np.unique(y_test)) == 2:
-        metrics["roc_auc"] = float(roc_auc_score(y_test, probabilities))
-        fpr, tpr, thresholds = roc_curve(y_test, probabilities)
-        metrics["roc_curve"] = {
-            "fpr": fpr.tolist(),
-            "tpr": tpr.tolist(),
-            "thresholds": thresholds.tolist(),
-        }
-        metrics["pr_auc"] = float(average_precision_score(y_test, probabilities))
-        precision, recall, pr_thresholds = precision_recall_curve(y_test, probabilities)
-        metrics["pr_curve"] = {
-            "precision": precision.tolist(),
-            "recall": recall.tolist(),
-            "thresholds": pr_thresholds.tolist(),
-        }
-    else:
-        metrics["roc_auc"] = None
-        metrics["roc_curve"] = None
-        metrics["pr_auc"] = None
-        metrics["pr_curve"] = None
-    return metrics
+    predictions, scores, order = prediction_inputs(model, X_test)
+    result = point_metrics(y_test, predictions, scores, class_order=order, include_curves=True)
+    result["classification_report"], result["classification_report_reasons"] = _class_report(result)
+    return result
+
+
+def scalar_row(result):
+    """Flat columns shared by CSV exports and their JSON equivalents."""
+    (tn, fp), (fn, tp) = result["confusion_matrix"]
+    return {
+        **{key: result[key] for key in ("policy_version", "status", "n", "eligible", "eligibility_reason")},
+        "tn": tn, "fp": fp, "fn": fn, "tp": tp,
+        **{key: result[key] for key in METRICS},
+        **{key + "_reason": result["metric_reasons"].get(key) for key in METRICS},
+    }
+
+
+def seed_summary(records, key):
+    """Keep seed positions and reasons. Statistics are conditional on valid seeds."""
+    values = [record[key] for record in records]
+    reasons = [record["metric_reasons"][key] if record[key] is None else None for record in records]
+    valid = [value for value in values if value is not None]
+    return {
+        "values": values, "reasons": reasons,
+        "attempted": len(records), "valid": len(valid), "invalid": len(records) - len(valid),
+        "invalid_reasons": dict(Counter(reason for reason in reasons if reason)),
+        "coverage": "NONE" if not valid else "FULL" if len(valid) == len(records) else "PARTIAL",
+        "mean": statistics.fmean(valid) if valid else None,
+        "mean_reason": None if valid else "NO_VALID_SEEDS",
+        "sample_std": statistics.stdev(valid) if len(valid) >= 2 else None,
+        "sample_std_reason": None if len(valid) >= 2 else "INSUFFICIENT_VALID_SEEDS",
+    }
+
+
+def model_parameters(model):
+    """Represent the missing-value sentinel separately from numeric scores."""
+    parameters = dict(model.get_params(deep=False))
+    missing = parameters.get("missing")
+    if isinstance(missing, (float, np.floating)) and np.isnan(missing):
+        parameters["missing"] = {"sentinel": "NaN"}
+    return parameters
 
 
 def run_benchmark(args: argparse.Namespace) -> dict:
@@ -481,21 +567,23 @@ def run_benchmark(args: argparse.Namespace) -> dict:
         model = registry[model_name]
         model.fit(X_train, y_train)
         results[model_name] = evaluate_model(model, X_test, y_test)
-        results[model_name]["parameters"] = model.get_params(deep=False)
+        results[model_name]["parameters"] = model_parameters(model)
         if args.save_models:
             joblib.dump(model, output_dir / f"model_{model_name}.pkl")
 
     majority_class = int(y_train.value_counts().sort_values(ascending=False).index[0])
     majority_predictions = np.full(len(y_test), majority_class, dtype=int)
-    baselines = {
-        "majority_class": {
-            "class": majority_class,
-            "train_active_fraction": float(np.mean(y_train.to_numpy() == 1)),
-            "test_active_fraction": float(np.mean(y_test.to_numpy() == 1)),
-            **calculate_classification_metrics(y_test, majority_predictions),
-            "no_skill_pr_auc": float(np.mean(y_test.to_numpy() == 1)),
-        }
-    }
+    majority = point_metrics(y_test, majority_predictions)
+    majority.update({
+        "class": majority_class,
+        "train_active_fraction": float(np.mean(y_train.to_numpy() == 1)),
+        "test_active_fraction": majority["prevalence"],
+        "no_skill_pr_auc": majority["prevalence"],
+    })
+    if majority["prevalence"] is None:
+        for key in ("test_active_fraction", "no_skill_pr_auc"):
+            majority["metric_reasons"][key] = majority["metric_reasons"]["prevalence"]
+    baselines = {"majority_class": majority}
 
     manifest = {
         "created_at": datetime.now(timezone.utc).isoformat(),
@@ -534,8 +622,10 @@ def run_benchmark(args: argparse.Namespace) -> dict:
     }
     if "activity_thresholds_nm" in feature_metadata["data_audit"]:
         manifest["configuration"]["activity_thresholds_nm"] = feature_metadata["data_audit"]["activity_thresholds_nm"]
-    (output_dir / "manifest.json").write_text(json.dumps(manifest, indent=2, sort_keys=True), encoding="utf-8")
-    (output_dir / "results.json").write_text(json.dumps(results, indent=2, sort_keys=True, default=str), encoding="utf-8")
+    manifest_text = json.dumps(manifest, allow_nan=False, indent=2, sort_keys=True)
+    results_text = json.dumps(results, allow_nan=False, indent=2, sort_keys=True)
+    (output_dir / "manifest.json").write_text(manifest_text, encoding="utf-8")
+    (output_dir / "results.json").write_text(results_text, encoding="utf-8")
     return {"manifest": manifest, "results": results}
 
 
@@ -565,4 +655,4 @@ def parse_args() -> argparse.Namespace:
 if __name__ == "__main__":
     cli_args = parse_args()
     payload = run_benchmark(cli_args)
-    print(json.dumps({"output": str(Path(cli_args.output).resolve()), "models": list(payload["results"])}, indent=2))
+    print(json.dumps({"output": str(Path(cli_args.output).resolve()), "models": list(payload["results"])}, allow_nan=False, indent=2))

@@ -22,10 +22,6 @@ import pandas as pd
 import sklearn
 from rdkit import rdBase
 from sklearn.impute import SimpleImputer
-from sklearn.metrics import (
-    average_precision_score,
-    roc_auc_score,
-)
 
 BACKEND_DIR = Path(__file__).resolve().parents[1]
 if not (BACKEND_DIR / "app.py").is_file():
@@ -36,10 +32,12 @@ if PROJECT_ROOT.name.lower() == "source":
 sys.path.insert(0, str(BACKEND_DIR))
 
 from app import get_models  # noqa: E402
-from services.evaluation import calculate_classification_metrics  # noqa: E402
 from experiments.run_benchmark import (  # noqa: E402
     DEFAULT_DESCRIPTOR_NAMES,
     build_features,
+    point_metrics,
+    prediction_inputs,
+    scalar_row,
     portable_project_path,
     prepare_benchmark_frame,
     sha256_file,
@@ -88,8 +86,8 @@ def run_target_holdout(input_path: Path, output_dir: Path, seed: int, n_estimato
         model = model_registry["RandomForestClassifier"]
         model.set_params(n_estimators=n_estimators, random_state=seed, n_jobs=-1)
         model.fit(X_train, y_train)
-        predicted = model.predict(X_test)
-        probabilities = model.predict_proba(X_test)[:, 1]
+        predicted, scores, order = prediction_inputs(model, X_test)
+        metrics = point_metrics(y_test, predicted, scores, class_order=order)
         results.append(
             {
                 "held_out_target": held_out_target,
@@ -98,9 +96,8 @@ def run_target_holdout(input_path: Path, output_dir: Path, seed: int, n_estimato
                 "test_rows": int(test_mask.sum()),
                 "train_active_fraction": float(y_train.mean()),
                 "test_active_fraction": float(y_test.mean()),
-                "roc_auc": float(roc_auc_score(y_test, probabilities)),
-                "pr_auc": float(average_precision_score(y_test, probabilities)),
-                **calculate_classification_metrics(y_test, predicted),
+                "seed": seed,
+                **scalar_row(metrics),
             }
         )
 
@@ -146,7 +143,7 @@ def run_target_holdout(input_path: Path, output_dir: Path, seed: int, n_estimato
         "runtime_seconds": round(time.perf_counter() - started, 3),
         "outputs": {"summary": summary_path.name},
     }
-    (output_dir / "manifest.json").write_text(json.dumps(manifest, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    (output_dir / "manifest.json").write_text(json.dumps(manifest, allow_nan=False, indent=2, sort_keys=True) + "\n", encoding="utf-8")
     return manifest
 
 
@@ -161,4 +158,4 @@ def parse_args() -> argparse.Namespace:
 
 if __name__ == "__main__":
     args = parse_args()
-    print(json.dumps(run_target_holdout(Path(args.input).resolve(), Path(args.output).resolve(), args.seed, args.n_estimators), indent=2))
+    print(json.dumps(run_target_holdout(Path(args.input).resolve(), Path(args.output).resolve(), args.seed, args.n_estimators), allow_nan=False, indent=2))

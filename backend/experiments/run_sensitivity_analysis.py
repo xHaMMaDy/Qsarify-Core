@@ -33,6 +33,7 @@ from experiments.run_benchmark import (  # noqa: E402
     DEFAULT_DESCRIPTOR_NAMES,
     DEFAULT_ACTIVITY_THRESHOLD_NM,
     run_benchmark,
+    scalar_row,
     sha256_file,
     portable_project_path,
 )
@@ -87,15 +88,9 @@ def run_sensitivity(input_path: Path, output_dir: Path, seed: int) -> dict:
                 "model_rows": feature["row_count"],
                 "test_rows": split["test_rows"],
                 "scaffold_overlap_groups": split.get("scaffold_overlap_groups", 0),
-                "accuracy": metrics["accuracy"],
-                "precision": metrics["precision"],
-                "recall": metrics["recall"],
-                "f1": metrics["f1"],
-                "balanced_accuracy": metrics["balanced_accuracy"],
-                "mcc": metrics["mcc"],
-                "roc_auc": metrics["roc_auc"],
-                "pr_auc": metrics["pr_auc"],
-                "output": variant_output.relative_to(PROJECT_ROOT).as_posix(),
+                "seed": seed,
+                **scalar_row(metrics),
+                "output": portable_project_path(variant_output),
             }
         )
 
@@ -107,7 +102,7 @@ def run_sensitivity(input_path: Path, output_dir: Path, seed: int) -> dict:
 
     manifest = {
         "created_at": pd.Timestamp.now(tz="UTC").isoformat(),
-        "purpose": "Pre-specified seed-42 scaffold sensitivity analyses; no variant is used for model selection.",
+        "purpose": f"Pre-specified seed-{seed} scaffold sensitivity analyses; no variant is used for model selection.",
         "input": {"path": portable_project_path(input_path), "sha256": sha256_file(input_path), "rows_read": int(sum(1 for _ in input_path.open(encoding="utf-8")) - 1)},
         "configuration": {
             "seed": seed,
@@ -124,7 +119,7 @@ def run_sensitivity(input_path: Path, output_dir: Path, seed: int) -> dict:
         "software": {"python": platform.python_version(), "numpy": np.__version__, "pandas": pd.__version__, "scikit_learn": sklearn.__version__, "rdkit": rdBase.rdkitVersion},
         "outputs": {"summary": summary_path.name},
     }
-    (output_dir / "manifest.json").write_text(json.dumps(manifest, indent=2, sort_keys=True), encoding="utf-8")
+    (output_dir / "manifest.json").write_text(json.dumps(manifest, allow_nan=False, indent=2, sort_keys=True), encoding="utf-8")
     return manifest
 
 
@@ -139,4 +134,4 @@ def parse_args() -> argparse.Namespace:
 if __name__ == "__main__":
     cli_args = parse_args()
     payload = run_sensitivity(Path(cli_args.input).resolve(), Path(cli_args.output).resolve(), cli_args.seed)
-    print(json.dumps({"output": str(Path(cli_args.output).resolve()), "variants": payload["variants"]}, indent=2))
+    print(json.dumps({"output": str(Path(cli_args.output).resolve()), "variants": payload["variants"]}, allow_nan=False, indent=2))

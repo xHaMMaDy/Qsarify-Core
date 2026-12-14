@@ -20,18 +20,14 @@ import sklearn
 from rdkit import rdBase
 from sklearn.ensemble import RandomForestClassifier
 from sklearn.impute import SimpleImputer
-from sklearn.metrics import average_precision_score, roc_auc_score
 
-from run_benchmark import (
-    DEFAULT_DESCRIPTOR_NAMES,
-    build_features,
-    evaluate_model,
-    get_split_indices,
-    portable_project_path,
-    sha256_file,
-)
+if __package__:
+    from . import run_benchmark as benchmark
+else:
+    import run_benchmark as benchmark
+
 from services.applicability_domain import max_tanimoto_similarity, pack_fingerprint_matrix, similarity_status
-from services.evaluation import calculate_classification_metrics
+from services.evaluation import bootstrap_intervals
 
 
 TARGETS = ["AChE", "BACE1", "COX-2", "MAO-B", "VISFATIN"]
@@ -44,48 +40,68 @@ MECHANISTIC_CONTEXT = {
 }
 
 
-def bootstrap_confidence_intervals(y_true, y_pred, scores, *, seed: int, replicates: int = 2000) -> dict[str, list[float]]:
-    """Return deterministic percentile bootstrap intervals for external metrics."""
+def bootstrap_confidence_intervals(y_true, y_pred, scores, *, seed: int, replicates: int = 2000,
+                                   class_order=None) -> dict:
+    return bootstrap_intervals(y_true, y_pred, scores, seed=seed, replicates=replicates,
+                               class_order=class_order)
 
-    truth = np.asarray(y_true, dtype=int)
-    predicted = np.asarray(y_pred, dtype=int)
-    probabilities = np.asarray(scores, dtype=float) if scores is not None else None
-    rng = np.random.default_rng(seed)
-    values: dict[str, list[float]] = {}
-    for _ in range(replicates):
-        indices = rng.integers(0, len(truth), size=len(truth))
-        sampled_truth = truth[indices]
-        sampled_predicted = predicted[indices]
-        sample_metrics = calculate_classification_metrics(sampled_truth, sampled_predicted)
-        if probabilities is not None and len(np.unique(sampled_truth)) == 2:
-            sampled_scores = probabilities[indices]
-            sample_metrics["roc_auc"] = float(roc_auc_score(sampled_truth, sampled_scores))
-            sample_metrics["pr_auc"] = float(average_precision_score(sampled_truth, sampled_scores))
-        for name, value in sample_metrics.items():
-            if isinstance(value, (int, float)) and np.isfinite(value):
-                values.setdefault(name, []).append(float(value))
+
+def external_panel(model, features, truth, similarity, *, seed):
+    predictions, scores, order = benchmark.prediction_inputs(model, features)
+    metrics = benchmark.point_metrics(truth, predictions, scores, class_order=order, include_curves=True)
+    ci = bootstrap_confidence_intervals(truth, predictions, scores, seed=seed, class_order=order)
+    metrics["bootstrap_confidence_intervals"] = ci.pop("intervals")
+    metrics["bootstrap_support"] = ci
+
+    similarity = np.asarray(similarity, dtype=float)
+    if similarity.shape != (len(truth),) or not np.isfinite(similarity).all():
+        raise ValueError("Expected one finite similarity per external row")
+    statuses = np.asarray([similarity_status(value) for value in similarity], dtype=object)
+    strata = {}
+    for status in ("IN_DOMAIN", "BORDERLINE", "OUT_OF_DOMAIN"):
+        positions = np.flatnonzero(statuses == status)
+        n = len(positions)
+        strata[status] = {
+            "n": n,
+            "coverage": n / len(truth) if len(truth) else None,
+            "median_max_similarity": float(np.median(similarity[positions])) if n else None,
+            "metrics": benchmark.point_metrics(
+                np.asarray(truth)[positions], np.asarray(predictions)[positions],
+                benchmark.score_subset(scores, metrics, positions), class_order=order,
+            ),
+        }
+    status = metrics["eligibility_reason"]
+    if metrics["eligible"]:
+        status = "COMPLETED_WITH_UNAVAILABLE_METRICS" if metrics["metric_reasons"] else "COMPLETED"
     return {
-        name: [float(np.percentile(samples, 2.5)), float(np.percentile(samples, 97.5))]
-        for name, samples in values.items()
-        if samples
+        "status": status,
+        "rows": len(truth),
+        "class_distribution": metrics["counts"]["actual"],
+        "metrics": metrics,
+        "applicability_domain": {
+            "thresholds": {"IN_DOMAIN": ">=0.50", "BORDERLINE": "0.30-<0.50", "OUT_OF_DOMAIN": "<0.30"},
+            "coverage": {status: row["coverage"] for status, row in strata.items()},
+            "median_max_similarity": float(np.median(similarity)) if len(truth) else None,
+            "performance_by_status": strata,
+        },
     }
 
 
 def fit_target_model(frame: pd.DataFrame, target: str, seed: int, threshold_nm: float | None) -> tuple[dict, object, SimpleImputer, np.ndarray]:
     target_frame = frame.loc[frame["target_name"] == target].copy()
-    X, y, feature_metadata = build_features(
+    X, y, feature_metadata = benchmark.build_features(
         target_frame,
         fingerprint_type="Morgan",
         fingerprint_radius=3,
         fingerprint_bits=2048,
-        descriptor_names=DEFAULT_DESCRIPTOR_NAMES,
+        descriptor_names=benchmark.DEFAULT_DESCRIPTOR_NAMES,
         one_hot_column=None,
         split_test_size=0.2,
         split_seed=seed,
         split_strategy="scaffold",
         activity_threshold_nm=threshold_nm,
     )
-    train_indices, test_indices = get_split_indices(
+    train_indices, test_indices = benchmark.get_split_indices(
         X.index.to_numpy(),
         y,
         test_size=0.2,
@@ -104,8 +120,8 @@ def fit_target_model(frame: pd.DataFrame, target: str, seed: int, threshold_nm: 
     X_test = pd.DataFrame(imputer.transform(X_test_raw), columns=X.columns, index=X_test_raw.index)
     model = RandomForestClassifier(n_estimators=200, random_state=seed, n_jobs=-1)
     model.fit(X_train, y_train)
-    metrics = evaluate_model(model, X_test, y_test)
-    metrics.pop("classification_report", None)
+    predictions, scores, order = benchmark.prediction_inputs(model, X_test)
+    metrics = benchmark.point_metrics(y_test, predictions, scores, class_order=order, include_curves=True)
     evidence = {
         "target": target,
         "model": "RandomForestClassifier",
@@ -123,7 +139,7 @@ def fit_target_model(frame: pd.DataFrame, target: str, seed: int, threshold_nm: 
             "status": "PRELIMINARY",
             "target_context": MECHANISTIC_CONTEXT[target],
             "descriptor_feature_importance": {
-                name: float(value) for name, value in zip(DEFAULT_DESCRIPTOR_NAMES, model.feature_importances_[-len(DEFAULT_DESCRIPTOR_NAMES):])
+                name: float(value) for name, value in zip(benchmark.DEFAULT_DESCRIPTOR_NAMES, model.feature_importances_[-len(benchmark.DEFAULT_DESCRIPTOR_NAMES):])
             },
             "limitation": "Feature importance is descriptive and does not prove a causal or mechanistic relationship.",
         },
@@ -153,12 +169,12 @@ def main() -> None:
         if external is not None:
             external_target = external.loc[external["target_name"] == target].copy()
             if not external_target.empty:
-                external_X, external_y, external_feature_metadata = build_features(
+                external_X, external_y, external_feature_metadata = benchmark.build_features(
                     external_target,
                     fingerprint_type="Morgan",
                     fingerprint_radius=3,
                     fingerprint_bits=2048,
-                    descriptor_names=DEFAULT_DESCRIPTOR_NAMES,
+                    descriptor_names=benchmark.DEFAULT_DESCRIPTOR_NAMES,
                     one_hot_column=None,
                     split_test_size=0.2,
                     split_seed=args.seed,
@@ -166,60 +182,15 @@ def main() -> None:
                     activity_threshold_nm=args.activity_threshold_nm,
                 )
                 external_features = pd.DataFrame(imputer.transform(external_X), columns=external_X.columns, index=external_X.index)
-                external_metrics = evaluate_model(
-                    model,
-                    external_features,
-                    external_y,
-                )
-                external_metrics.pop("classification_report", None)
-                external_predictions = model.predict(external_features)
-                external_scores = model.predict_proba(external_features)[:, 1] if hasattr(model, "predict_proba") else None
-                external_metrics["prevalence"] = float(np.mean(external_y.to_numpy(dtype=int) == 1))
-                if int((external_y == 0).sum()) == 0:
-                    external_metrics["specificity"] = None
-                external_metrics["bootstrap_confidence_intervals"] = bootstrap_confidence_intervals(
-                    external_y.to_numpy(dtype=int),
-                    external_predictions,
-                    external_scores,
+                similarity = [
+                    max_tanimoto_similarity(row[:2048], training_fingerprints)
+                    for row in external_X.to_numpy(dtype=np.uint8)
+                ]
+                evidence["external_validation"] = external_panel(
+                    model, external_features, external_y, similarity,
                     seed=args.seed + TARGETS.index(target) * 1000,
                 )
-                similarity = np.asarray(
-                    [
-                        max_tanimoto_similarity(row[:2048], training_fingerprints)
-                        for row in external_X.to_numpy(dtype=np.uint8)
-                    ],
-                    dtype=float,
-                )
-                statuses = np.asarray([similarity_status(value) for value in similarity], dtype=object)
-                ad_by_status = {}
-                for status in ("IN_DOMAIN", "BORDERLINE", "OUT_OF_DOMAIN"):
-                    mask = statuses == status
-                    if not mask.any():
-                        continue
-                    metrics = calculate_classification_metrics(external_y.loc[mask], external_predictions[mask])
-                    ad_by_status[status] = {
-                        "n": int(mask.sum()),
-                        "coverage": float(mask.mean()),
-                        "median_max_similarity": float(np.median(similarity[mask])),
-                        "metrics": metrics,
-                    }
-                evidence["external_validation"] = {
-                    "status": (
-                        "COMPLETED"
-                        if len(external_y) >= 30 and external_y.value_counts().min() >= 10
-                        else "INSUFFICIENT_CLASS_COVERAGE"
-                    ),
-                    "rows": int(len(external_y)),
-                    "data_audit": external_feature_metadata["data_audit"],
-                    "class_distribution": {str(key): int(value) for key, value in external_y.value_counts().sort_index().items()},
-                    "metrics": external_metrics,
-                    "applicability_domain": {
-                        "thresholds": {"IN_DOMAIN": ">=0.50", "BORDERLINE": "0.30-<0.50", "OUT_OF_DOMAIN": "<0.30"},
-                        "coverage": {status: int((statuses == status).sum()) / len(statuses) for status in ("IN_DOMAIN", "BORDERLINE", "OUT_OF_DOMAIN")},
-                        "median_max_similarity": float(np.median(similarity)),
-                        "performance_by_status": ad_by_status,
-                    },
-                }
+                evidence["external_validation"]["data_audit"] = external_feature_metadata["data_audit"]
             else:
                 evidence["external_validation"] = {"status": "MISSING_TARGET_ROWS"}
         else:
@@ -240,8 +211,8 @@ def main() -> None:
             if external is not None
             else "NOT_VALIDATED"
         ),
-        "input": {"path": portable_project_path(input_path), "sha256": sha256_file(input_path), "rows": int(len(frame))},
-        "external_input": {"path": portable_project_path(args.external_input), "sha256": sha256_file(args.external_input.resolve())} if external is not None else None,
+        "input": {"path": benchmark.portable_project_path(input_path), "sha256": benchmark.sha256_file(input_path), "rows": int(len(frame))},
+        "external_input": {"path": benchmark.portable_project_path(args.external_input), "sha256": benchmark.sha256_file(args.external_input.resolve())} if external is not None else None,
         "configuration": {
             "targets": TARGETS,
             "model": "RandomForestClassifier",
@@ -249,15 +220,15 @@ def main() -> None:
             "seed": args.seed,
             "activity_threshold_nm": next(iter(target_cutoffs)) if len(target_cutoffs) == 1 else None,
             "fingerprint": "Morgan radius 3, 2048 bits",
-            "descriptors": DEFAULT_DESCRIPTOR_NAMES,
+            "descriptors": benchmark.DEFAULT_DESCRIPTOR_NAMES,
             "one_hot_column": None,
             "external_bootstrap": {"replicates": 2000, "interval": "percentile 95%", "seed_offset_by_target": 1000},
         },
         "profiles": profiles,
         "software": {"python": platform.python_version(), "scikit_learn": sklearn.__version__, "rdkit": rdBase.rdkitVersion},
     }
-    (output_dir / "target_model_evidence.json").write_text(json.dumps(payload, indent=2, sort_keys=True, default=str) + "\n", encoding="utf-8")
-    print(json.dumps({"output": str(output_dir), "status": payload["status"], "targets": TARGETS}, indent=2))
+    (output_dir / "target_model_evidence.json").write_text(json.dumps(payload, allow_nan=False, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    print(json.dumps({"output": str(output_dir), "status": payload["status"], "targets": TARGETS}, allow_nan=False, indent=2))
 
 
 if __name__ == "__main__":
