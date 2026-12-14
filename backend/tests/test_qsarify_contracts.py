@@ -223,17 +223,14 @@ def test_process_data_route_does_not_write_raw_request_debug_log(tmp_path, monke
     assert not (tmp_path / "debug.log").exists()
 
 
-def test_processed_data_requires_session_owner(monkeypatch):
-    data_id = "owned-data-for-test"
-    owner_id = "owner-a-for-test"
-    qsarify_app.processed_data_store[data_id] = {
-        "owner_id": "different-owner",
-        "processed_data": {"X": "{}", "y": "{}"},
-    }
-    with qsarify_app.app.test_request_context("/api/training/train", method="POST"):
-        qsarify_app.session["data_id"] = data_id
-        qsarify_app.session[qsarify_app.TASK_OWNER_SESSION_KEY] = owner_id
-        assert qsarify_app._get_owned_processed_data(data_id) is None
+def test_processed_data_requires_session_owner():
+    runs = qsarify_app.modelbench
+    scope = ("owner", "first")
+    generation, _ = runs.begin_data(scope)
+    assert runs.finish_data(scope, generation, data_id="private-data", processed={"X": "{}"})
+    with pytest.raises(qsarify_app.RunConflict) as conflict:
+        runs.reserve(("owner", "second"), dict(data_id="private-data", type="training", expected_task_id=None))
+    assert conflict.value.status == 403
 
 
 def test_training_rejects_data_id_from_another_session(monkeypatch):
@@ -250,7 +247,7 @@ def test_training_rejects_data_id_from_another_session(monkeypatch):
     assert "not owned by this session" in response.get_json()["error"]
 
 
-def test_task_status_is_owner_bound_and_hides_owner_token(monkeypatch):
+def test_task_status_rejects_legacy_task_without_session_binding(monkeypatch):
     monkeypatch.setattr(qsarify_app, "SUPABASE_URL", "")
     monkeypatch.setattr(qsarify_app, "SUPABASE_JWT_SECRET", None)
     monkeypatch.setattr(qsarify_app, "FLASK_ENV", "development")
@@ -266,8 +263,8 @@ def test_task_status_is_owner_bound_and_hides_owner_token(monkeypatch):
     }
 
     response = client.get(f"/task-status/{task_id}")
-    assert response.status_code == 200
-    assert response.get_json() == {"status": "complete", "result": {"ok": True}}
+    assert response.status_code == 404
+    assert owner_id not in response.text
 
     other_client = qsarify_app.app.test_client()
     assert other_client.get(f"/task-status/{task_id}").status_code == 404
@@ -312,7 +309,7 @@ def test_training_reset_preserves_owner_namespace(monkeypatch):
         assert session_data[qsarify_app.TASK_OWNER_SESSION_KEY] == owner_id
 
 
-def test_model_download_reads_only_the_current_session_artifact(tmp_path, monkeypatch):
+def test_model_download_never_uses_legacy_owner_filename(tmp_path, monkeypatch):
     monkeypatch.setattr(qsarify_app, "SUPABASE_URL", "")
     monkeypatch.setattr(qsarify_app, "SUPABASE_JWT_SECRET", None)
     monkeypatch.setattr(qsarify_app, "FLASK_ENV", "development")
@@ -330,8 +327,8 @@ def test_model_download_reads_only_the_current_session_artifact(tmp_path, monkey
 
     Path(qsarify_app._get_owned_model_folder(owner_id), filename).write_bytes(b"current-user-model")
     response = client.get("/download-model?model_name=RandomForestClassifier")
-    assert response.status_code == 200
-    assert response.data == b"current-user-model"
+    assert response.status_code == 404
+    assert client.get("/download-model?model_name=RandomForestClassifier&task_id=unknown&history=1").status_code == 404
 
 
 def test_model_artifact_metadata_records_digest_and_feature_schema(tmp_path):
@@ -369,7 +366,6 @@ def test_model_artifact_metadata_records_digest_and_feature_schema(tmp_path):
 def test_training_task_saves_a_preprocessing_pipeline_and_metadata(tmp_path, monkeypatch):
     monkeypatch.setitem(qsarify_app.app.config, "MODEL_FOLDER", str(tmp_path))
     owner_id = "training-owner-" + "x" * 24
-    task_id = "training-task-contract"
     X = pd.DataFrame(
         {
             "feature_a": np.linspace(0.0, 1.0, 40),
@@ -377,7 +373,14 @@ def test_training_task_saves_a_preprocessing_pipeline_and_metadata(tmp_path, mon
         }
     )
     y = pd.Series([0, 1] * 20, name="bioactivity_class")
-    qsarify_app.tasks[task_id] = {"status": "pending"}
+    scope = (owner_id, "first")
+    runs = qsarify_app.modelbench
+    generation, _ = runs.begin_data(scope)
+    processed = {"X": X.to_json(orient="split"), "y": y.to_json(orient="split")}
+    assert runs.finish_data(scope, generation, data_id="pipeline-data", processed=processed)
+    reservation = runs.reserve(scope, dict(type="training", expected_task_id=None, data_id="pipeline-data"))
+    attempt, _ = runs.claim(scope, "training", reservation)
+    task_id = attempt["task_id"]
     params = {
         "model_names": ["LogisticRegression"],
         "hyperparameters": {"LogisticRegression": {}},
@@ -388,14 +391,14 @@ def test_training_task_saves_a_preprocessing_pipeline_and_metadata(tmp_path, mon
 
     qsarify_app.run_training_task(
         task_id,
-        {"owner_id": owner_id, "processed_data": {"X": X.to_json(orient="split"), "y": y.to_json(orient="split")}},
+        {"owner_id": owner_id, "attempt": attempt, "processed_data": processed},
         params,
     )
 
     task = qsarify_app.tasks.get(task_id)
     assert task["status"] == "complete"
     result = task["result"]["LogisticRegression"]
-    model_path = Path(qsarify_app._get_owned_model_folder(owner_id)) / result["download_path"]
+    model_path = Path(qsarify_app._get_owned_model_folder(owner_id)) / task_id / result["download_path"]
     saved_pipeline = qsarify_app.joblib.load(model_path)
     assert list(saved_pipeline.named_steps) == ["imputer", "model"]
     assert result["artifact_metadata"]["preprocessing"]["persisted_in_model_pipeline"] is True
@@ -626,7 +629,9 @@ def test_process_data_reads_session_owned_upload_and_builds_features(tmp_path, m
         method="POST",
         json={"use_fingerprints": {"enabled": True, "type": "Morgan", "radius": 2, "nbits": 8}},
     ):
-        qsarify_app.session["uploaded_files"] = {"training.csv": {"path": str(upload_path)}}
+        scope = qsarify_app._modelbench_scope()
+        generation, _ = qsarify_app.modelbench.begin_data(scope)
+        assert qsarify_app.modelbench.finish_data(scope, generation, files={"training.csv": {"path": str(upload_path)}})
         response = qsarify_app.process_data()
 
     assert response.status_code == 200

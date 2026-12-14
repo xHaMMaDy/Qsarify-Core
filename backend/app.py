@@ -74,6 +74,7 @@ from rdkit import Chem
 from rdkit.Chem import Descriptors, AllChem
 from rdkit.ML.Descriptors import MoleculeDescriptors
 from services import modelbench_preprocessing as preprocessing
+from services.modelbench_runs import ModelBenchRuns, RunConflict, discard_artifacts, successful_entry, verified_model
 from services.curation import curate_molecule
 from services.evaluation import calculate_classification_metrics
 from services.prediction import predict_with_applicability_domain
@@ -91,7 +92,9 @@ from services.workspace_preparation import prepare_workspace_dataset
 from services.workspace_training import WorkspaceReferenceUnavailable, load_workspace_fitted_references, train_workspace_dataset
 from services.llm_provider import ProviderError, call_structured
 from services.workspace_prediction import predict_workspace_deployment, predict_uploaded_features, validate_workspace_artifact
-from services.workspace_training_jobs import start_training_run, process_pending_training_runs
+from services.workspace_training_jobs import (
+    _child_matches, published_artifact_root, start_training_run, process_pending_training_runs,
+)
 from services.workspace_collection_jobs import start_collection_job, process_pending_collection_jobs
 from services.reference_sources import ReferenceInputError, resolve_reference_inputs
 
@@ -130,7 +133,8 @@ class BoundedTTLStore:
     shared store and task broker.
     """
 
-    def __init__(self, *, max_entries: int, ttl_seconds: int):
+    def __init__(self, *, max_entries: int, ttl_seconds: int, on_evict=None):
+        self.on_evict = on_evict
         self.max_entries = max(1, int(max_entries))
         self.ttl_seconds = max(1, int(ttl_seconds))
         self._data = OrderedDict()
@@ -143,9 +147,35 @@ class BoundedTTLStore:
     def _purge_locked(self, now: float):
         expired = [key for key, (created, _) in self._data.items() if now - created >= self.ttl_seconds]
         for key in expired:
-            self._data.pop(key, None)
+            self.discard(key)
         while len(self._data) > self.max_entries:
-            self._data.popitem(last=False)
+            self.discard(next(iter(self._data)))
+
+    def discard(self, key):
+        with self._lock:
+            item = self._data.pop(key, None)
+            if item is not None and self.on_evict:
+                self.on_evict(key, item[1])
+
+    def items(self):
+        with self._lock:
+            self._purge_locked(time.monotonic())
+            return [(key, self._snapshot(value)) for key, (_, value) in self._data.items()]
+
+    def admit(self, key, value, *, protected, expires_with=None):
+        """Insert only if the dependency is live and an eligible slot exists."""
+        with self._lock:
+            now = time.monotonic()
+            self._purge_locked(now)
+            created = now if expires_with is None else self._data[expires_with][0]
+            if len(self._data) >= self.max_entries:
+                keep = protected(self._data.keys())
+                victim = next((k for k in self._data if k != expires_with and k not in keep), None)
+                if victim is None:
+                    return False
+                self.discard(victim)
+            self._data[key] = (created, self._snapshot(value))
+            return True
 
     def __setitem__(self, key, value):
         with self._lock:
@@ -168,13 +198,14 @@ class BoundedTTLStore:
             item = self._data.get(key)
             return self._snapshot(item[1]) if item is not None else default
 
-    def update(self, key, **fields):
+    def update(self, key, *, expires_with=None, **fields):
         with self._lock:
-            current = self.get(key)
-            if current is None:
-                raise KeyError(key)
-            current.update(fields)
-            self[key] = current
+            now = time.monotonic()
+            self._purge_locked(now)
+            current = self._data[key][1]
+            created = now if expires_with is None else self._data[expires_with][0]
+            self._data[key] = (created, {**current, **fields})
+            self._data.move_to_end(key)
 
     def __len__(self):
         with self._lock:
@@ -187,12 +218,18 @@ app = Flask(__name__, template_folder='templates')
 # --- Configuration for Asynchronous Tasks ---
 executor = ThreadPoolExecutor(max_workers=2)
 tasks = BoundedTTLStore(
+    on_evict=discard_artifacts,
     max_entries=int(os.environ.get("QSARIFY_MAX_TASKS", "500")),
     ttl_seconds=int(os.environ.get("QSARIFY_TASK_TTL_SECONDS", str(6 * 60 * 60))),
 )
 processed_data_store = BoundedTTLStore(
     max_entries=int(os.environ.get("QSARIFY_MAX_PROCESSED_DATA", "100")),
     ttl_seconds=int(os.environ.get("QSARIFY_PROCESSED_DATA_TTL_SECONDS", str(60 * 60))),
+)
+
+modelbench = ModelBenchRuns(
+    BoundedTTLStore(max_entries=tasks.max_entries, ttl_seconds=max(tasks.ttl_seconds, processed_data_store.ttl_seconds)),
+    processed_data_store, tasks,
 )
 
 TASK_OWNER_SESSION_KEY = "_qsarify_task_owner_id"
@@ -214,16 +251,9 @@ def _get_task_owner_id():
     return owner_id
 
 
-def _get_owned_processed_data(data_id=None):
-    """Load processed data only when its identifier belongs to this session."""
-    expected_id = session.get("data_id")
-    if not data_id or data_id != expected_id:
-        return None
-    stored = processed_data_store.get(data_id)
-    if not isinstance(stored, dict) or stored.get("owner_id") != _get_task_owner_id():
-        return None
-    processed_data = stored.get("processed_data")
-    return processed_data if isinstance(processed_data, dict) else None
+def _modelbench_scope():
+    # Flask-Session assigns a distinct server-side ID even for the same account.
+    return _get_task_owner_id(), session.sid
 
 
 def _get_owned_model_folder(owner_id=None):
@@ -358,7 +388,7 @@ CORE_SESSION_ENDPOINTS = frozenset({
     "reset_session", "upload_files", "process_data", "train_model", "tune_hyperparameters",
     "get_task_status", "update_session_data", "get_models_and_params", "get_status",
     "api_reset_session", "api_upload_files", "api_process_data",
-    "api_get_task_status", "api_update_session_data",
+    "api_get_task_status", "api_update_session_data", "reserve_modelbench_task",
     "api_get_models_and_params", "download_model", "download_tuned_model",
     "download_base_report", "download_tuning_report",
 })
@@ -753,9 +783,13 @@ def isolate_modelbench_session():
     if _is_signed_in():
         subject = request.user.get("sub")
         if owner and owner != "user-" + hashlib.sha256(str(subject).encode("utf-8")).hexdigest():
+            if isinstance(owner, str):
+                modelbench.begin_data((owner, session.sid))
             session.clear()
         _get_task_owner_id()
     elif session and (not isinstance(owner, str) or len(owner) < 32 or owner.startswith("user-")):
+        if isinstance(owner, str) and owner:
+            modelbench.begin_data((owner, session.sid))
         session.clear()
         # Flask recreates the session on the next successful upload.
 
@@ -767,6 +801,8 @@ limiter.init_app(app)
 @app.after_request
 def add_security_headers(response):
     """Add security headers to every response."""
+    if request.endpoint in CORE_SESSION_ENDPOINTS or request.endpoint == "target_intelligence_artifact_download":
+        response.headers["Cache-Control"] = "private, no-store"
     response.headers["X-Content-Type-Options"] = "nosniff"
     response.headers["X-Frame-Options"] = "DENY"
     response.headers["X-Request-ID"] = getattr(g, "request_id", str(uuid.uuid4()))
@@ -2643,17 +2679,21 @@ def target_intelligence_artifact_download():
     kind = str(request.args.get("kind") or "model")
     admin_token = os.environ.get("QSARIFY_PUBLIC_INTERNAL_TOKEN", "")
     admin_authorized = bool(admin_token and hmac.compare_digest(request.headers.get("X-QSARIFY-Admin-Authorized", ""), admin_token))
-    if not user_id or not artifact_id or kind not in {"model", "manifest", "bundle"} or (admin_authorized and not workspace_id):
+    if not user_id or not artifact_id or not workspace_id or kind not in {"model", "manifest", "bundle"}:
         return _target_intelligence_error("Authenticated artifact download requires a valid artifact and kind.", 400, "invalid_download_request")
     try:
         store = _workspace_store()
-        artifact_params = {"select": "id,user_id,artifact_path,storage_key,status", "id": f"eq.{artifact_id}", "limit": "1"}
-        if workspace_id:
-            artifact_params["workspace_id"] = f"eq.{workspace_id}"
+        artifact_params = {
+            "select": ("id,user_id,workspace_id,training_run_id,workspace_target_id,task_type,architecture,"
+                       "model_family,model_card,artifact_path,storage_key,status"),
+            "id": f"eq.{artifact_id}", "workspace_id": f"eq.{workspace_id}", "limit": "1",
+        }
         if not admin_authorized:
             artifact_params["user_id"] = f"eq.{user_id}"
         rows = store.request("GET", "ti_model_artifacts", params=artifact_params) or []
-        if not rows:
+        if (len(rows) != 1 or rows[0].get("id") != artifact_id or rows[0].get("workspace_id") != workspace_id
+                or (not admin_authorized and rows[0].get("user_id") != user_id)
+                or published_artifact_root(store, rows[0]) is None):
             return _target_intelligence_error("Artifact not found or not owned by the current user.", 404, "artifact_not_found")
         path = _workspace_artifact_path(rows[0])
         selected = path if kind == "model" else Path(str(path) + ".manifest.json")
@@ -2780,16 +2820,20 @@ def target_intelligence_deploy():
     try:
         store = _workspace_store()
         rows = store.request("GET", "ti_model_artifacts", params={
-            "select": "id,user_id,workspace_id,dataset_id,task_type,architecture,model_family,status,target_vocabulary,model_card,artifact_path,storage_key,checksum_sha256,manifest",
+            "select": ("id,user_id,workspace_id,dataset_id,training_run_id,workspace_target_id,task_type,architecture,"
+                       "model_family,status,target_vocabulary,model_card,artifact_path,storage_key,checksum_sha256,manifest"),
             "id": f"eq.{artifact_id}",
             "workspace_id": f"eq.{workspace_id}",
             "user_id": f"eq.{user_id}",
             "status": "eq.approved",
             "limit": "1",
         }) or []
-        if not rows:
+        if (len(rows) != 1 or rows[0].get("id") != artifact_id or rows[0].get("workspace_id") != workspace_id
+                or rows[0].get("user_id") != user_id or rows[0].get("status") != "approved"):
             return _target_intelligence_error("Only an approved model artifact can be deployed.", 409, "artifact_not_approved")
         artifact = rows[0]
+        if published_artifact_root(store, artifact) is None:
+            return _target_intelligence_error("Training publication could not be verified.", 409, "artifact_unpublished")
         path = _workspace_artifact_path(artifact)
         load_workspace_fitted_references(path, artifact)
         # Validate once in the isolated worker so a missing/corrupt artifact
@@ -2905,6 +2949,32 @@ def target_intelligence_deployment_predict():
         return _target_intelligence_error("Deployment prediction failed.", 502, "prediction_failed")
 
 
+def _queued_training_scope(row):
+    try:
+        expiry = datetime.fromisoformat(row["expires_at"].replace("Z", "+00:00"))
+        return (row.get("status") == "queued" and row.get("cancel_requested") is False
+                and expiry > datetime.now(timezone.utc))
+    except (AttributeError, KeyError, TypeError, ValueError):
+        return False
+
+
+def _executable_training_attempt(store, root, attempt):
+    if (type(root.get("attempt_count")) is not int or root["attempt_count"] != attempt
+            or root.get("parent_run_id", "") is not None or not _queued_training_scope(root)
+            or root.get("task_type") not in ("classification", "regression")
+            or any(not isinstance(root.get(key), list) or not root[key]
+                   or not all(isinstance(v, str) and v for v in root[key]) for key in ("dataset_ids", "model_names"))):
+        return False
+    if root.get("execution_scope") == "single":
+        return root.get("architecture") in ("separate_models", "pooled_multitarget")
+    if root.get("execution_scope") != "parent" or root.get("architecture") != "both":
+        return False
+    children = store.request("GET", "ti_training_runs", params={"parent_run_id": f"eq.{root['id']}"}) or []
+    return (len(children) == 2 and children[0].get("id") != children[1].get("id")
+            and {row.get("execution_scope") for row in children} == {"separate_child", "pooled_child"}
+            and all(_child_matches(row, root) and _queued_training_scope(row) for row in children))
+
+
 @app.route('/api/target-intelligence/training-run-execute', methods=['POST'])
 @limiter.limit("10 per hour")
 def target_intelligence_training_run_execute():
@@ -2914,18 +2984,23 @@ def target_intelligence_training_run_execute():
     if not user_id or not isinstance(data, dict) or data.get("confirm_training") is not True:
         return _target_intelligence_error("Explicit training confirmation is required.", 409, "confirmation_required")
     run_id = str(data.get("run_id") or "")
-    if not run_id:
-        return _target_intelligence_error("run_id is required.", 400, "invalid_request")
+    workspace_id = str(data.get("workspace_id") or "")
+    attempt = data.get("attempt_count")
+    if not run_id or not workspace_id or type(attempt) is not int or attempt < 0:
+        return _target_intelligence_error("run_id, workspace_id and attempt_count are required.", 400, "invalid_request")
     try:
         store = _workspace_store()
-        rows = store.request("GET", "ti_training_runs", params={"select": "id,user_id,status,workspace_id", "id": f"eq.{run_id}", "user_id": f"eq.{user_id}", "limit": "1"}) or []
-        if not rows:
+        rows = store.request("GET", "ti_training_runs", params={
+            "id": f"eq.{run_id}", "workspace_id": f"eq.{workspace_id}", "user_id": f"eq.{user_id}", "limit": "1",
+        }) or []
+        if (len(rows) != 1 or rows[0].get("id") != run_id or rows[0].get("workspace_id") != workspace_id
+                or rows[0].get("user_id") != user_id):
             return _target_intelligence_error("Training run not found.", 404, "not_found")
-        if rows[0].get("status") not in {"queued", "failed"}:
-            return _target_intelligence_error(f"Training run is already {rows[0].get('status')}.", 409, "invalid_state")
-        if os.environ.get("QSARIFY_QUEUE_WORKERS") == "1" and rows[0].get("status") == "queued":
+        if not _executable_training_attempt(store, rows[0], attempt):
+            return _target_intelligence_error("Training attempt is no longer executable.", 409, "invalid_state")
+        if os.environ.get("QSARIFY_QUEUE_WORKERS") == "1":
             return jsonify({"run": {"id": run_id, "status": "queued"}}), 202
-        return jsonify({"run": start_training_run(run_id)}), 202
+        return jsonify({"run": start_training_run(run_id, expected_attempt=attempt)}), 202
     except RuntimeError as exc:
         return _target_intelligence_error(str(exc), 503, "worker_unavailable")
     except Exception:
@@ -3194,6 +3269,7 @@ def serve_training_workflow():
 @app.route('/reset', methods=['POST'])
 def reset_session():
     """Clear the current browser session without deleting shared artifacts."""
+    modelbench.begin_data(_modelbench_scope())
     owner_id = session.get(TASK_OWNER_SESSION_KEY)
     session.clear()
     if owner_id:
@@ -3209,6 +3285,8 @@ def reset_session():
 @app.route('/upload', methods=['POST'])
 def upload_files():
     """Handles uploading, validating, and storing multiple files for training."""
+    scope = _modelbench_scope()
+    generation, _ = modelbench.begin_data(scope)
     files = request.files.getlist('files')
     if not files:
         return jsonify({"error": "No files uploaded"}), 400
@@ -3261,12 +3339,9 @@ def upload_files():
                 "head": df.head(10).to_html(classes='table-auto w-full text-left text-xs', border=0, table_id=None)
             }
 
-        _get_task_owner_id()
-        # Store only file references in session, not the actual data
-        session.pop('data_id', None)
-        session['uploaded_files'] = file_info
-        session['status'] = 'data_uploaded'
-        
+        if not modelbench.finish_data(scope, generation, files=file_info):
+            return jsonify(error="Upload superseded by another request."), 409
+        session.pop("data_id", None)
         return jsonify({
             "message": f"{len(files)} files uploaded successfully.",
             "file_count": len(files),
@@ -3279,12 +3354,13 @@ def upload_files():
 @app.route('/process-data', methods=['POST'])
 def process_data():
     """Build raw features and bind the training policy to this processed dataset."""
+    scope = _modelbench_scope()
+    generation, uploaded_files = modelbench.begin_data(scope, keep_upload=True)
     try:
         params = request.get_json(silent=True)
         if not isinstance(params, dict):
             return jsonify({"error": "Request body must contain a JSON object."}), 400
         app_logger.debug("Processing uploaded data with parameter keys: %s", sorted(params.keys()))
-        uploaded_files = session.get('uploaded_files')
         if not uploaded_files:
             return jsonify({"error": "No uploaded training data is associated with this session. Upload files first."}), 400
 
@@ -3419,15 +3495,10 @@ def process_data():
             raise ValueError("Choose a non-empty set of features with unique names.")
         processed_data = {'X': X.to_json(orient='split'), 'y': y.to_json(orient='split'), 'preprocessing': settings}
         
-        # Keep the payload in the bounded server-side store. The session stores
-        # only an opaque owner-bound identifier to avoid cookie/session bloat.
-        session['data_id'] = data_id
-        session['status'] = 'features_processed'
-        processed_data_store[data_id] = {
-            "owner_id": _get_task_owner_id(),
-            "processed_data": processed_data,
-        }
-        
+        if not modelbench.finish_data(scope, generation, data_id=data_id, processed=processed_data):
+            return jsonify(error="Processing superseded by another request."), 409
+        session["data_id"] = data_id
+
         response_data = {
             "message": "Data processing complete.", 
             "data_id": data_id,  # Include data_id in response
@@ -3554,7 +3625,7 @@ def _modelbench_evaluation(pipeline, X, y, policy):
     }
 
 
-def _publish_modelbench(pipeline, model_folder, model_name, partitions, policy, parameters, *, search=None):
+def _publish_modelbench(pipeline, model_folder, model_name, partitions, policy, parameters, *, attempt, search=None):
     X_train, X_test, _, y_test = partitions
     result = _modelbench_evaluation(pipeline, X_test, y_test, policy)
     tuning = search is not None
@@ -3570,27 +3641,30 @@ def _publish_modelbench(pipeline, model_folder, model_name, partitions, policy, 
     filename = f"{'tuned_model' if tuning else 'model'}_{model_name}.pkl"
     # Keep both files private until serialization and the sidecar have succeeded.
     with tempfile.TemporaryDirectory(dir=model_folder) as staging:
-        joblib.dump(pipeline, os.path.join(staging, filename))
+        staged_model = Path(staging, filename)
+        joblib.dump(pipeline, str(staged_model))
+        if not staged_model.stat().st_size:
+            raise ValueError("The saved model is empty.")
         metadata_filename, metadata = _write_model_artifact_metadata(
             staging, filename, model_name=model_name, artifact_kind=kind, feature_names=X_train.columns,
             train_rows=len(X_train), test_rows=len(X_test), hyperparameters=parameters,
             metrics=result["metrics"], preprocessing=policy,
-            evaluation={key: result[key] for key in ("status", "panel_status", "metric_reasons")},
+            evaluation={**attempt, **{key: result[key] for key in ("status", "panel_status", "metric_reasons")}},
         )
         sidecar = Path(model_folder, metadata_filename)
-        backup = Path(staging, "previous.metadata.json")
-        if sidecar.exists():
-            shutil.copyfile(sidecar, backup)
-        os.replace(Path(staging, metadata_filename), sidecar)
+        metadata_path = Path(staging, metadata_filename)
+        raw = metadata_path.read_bytes()
+        if (json.loads(raw) != json.loads(json.dumps(metadata, cls=NumpyJSONEncoder, allow_nan=False))
+                or metadata.get("model_sha256") != _sha256_path(staged_model)):
+            raise ValueError("Could not verify the model metadata.")
+        os.replace(metadata_path, sidecar)
         try:
-            os.replace(Path(staging, filename), Path(model_folder, filename))
+            os.replace(staged_model, Path(model_folder, filename))
         except OSError:
-            if backup.exists():
-                os.replace(backup, sidecar)
-            else:
-                sidecar.unlink(missing_ok=True)
+            sidecar.unlink(missing_ok=True)
             raise
-    return {**result, "download_path": filename, "metadata_path": metadata_filename, "artifact_metadata": metadata}
+    return {**result, "download_path": filename, "metadata_path": metadata_filename,
+            "metadata_sha256": hashlib.sha256(raw).hexdigest(), "artifact_metadata": json.loads(raw)}
 
 
 def _neighbor_capacity(y, settings):
@@ -3626,7 +3700,7 @@ def _modelbench_failure(task_id, error, **details):
         details.update(class_counts=error.counts, partition=error.partition)
     elif reason in ("NO_FINITE_SELECTION_SCORE", "ALL_CANDIDATES_FAILED"):
         status = reason
-    tasks.update(task_id, status="error", error=str(error), run_status=status, reason=reason, **details)
+    modelbench.update(task_id, status="error", error=str(error), run_status=status, reason=reason, **details)
 
 
 def _modelbench_inputs(processed_data, params, *, tuning=False):
@@ -3647,14 +3721,18 @@ def run_training_task(task_id, session_data, params):
     """
     app_logger.debug("Starting training task %s with parameter keys: %s", task_id, sorted(params.keys()))
     
+    model_folder = None
     try:
-        tasks.update(task_id, status='running', progress='Initializing training...')
+        if not modelbench.update(task_id, status="running", progress="Initializing training..."):
+            return
         
         processed_data = session_data.get('processed_data')
         if not processed_data:
             raise ValueError("Processed data not found in session for this task.")
         owner_id = session_data.get('owner_id')
-        model_folder = _get_owned_model_folder(owner_id)
+        directory = Path(_get_owned_model_folder(owner_id), task_id)
+        directory.mkdir()
+        model_folder = directory
 
         partitions, settings, counts, _ = _modelbench_inputs(processed_data, params)
         X_train, _, y_train, _ = partitions
@@ -3667,7 +3745,8 @@ def run_training_task(task_id, session_data, params):
         failed = {}
 
         for i, model_name in enumerate(model_names):
-            tasks.update(task_id, progress=f'Training model {i+1}/{total_models}: {model_name}')
+            if not modelbench.update(task_id, progress=f"Training model {i+1}/{total_models}: {model_name}"):
+                return
             try:
                 model, hyperparams_to_set = all_models[model_name], {}
                 ui_params = params.get('hyperparameters', {}).get(model_name, {})
@@ -3695,6 +3774,7 @@ def run_training_task(task_id, session_data, params):
                 fitted_policy = preprocessing.fitted_settings(training_pipeline, settings, counts, SEED)
                 results[model_name] = _publish_modelbench(
                     training_pipeline, model_folder, model_name, partitions, fitted_policy, hyperparams_to_set,
+                    attempt=session_data['attempt'],
                 )
             except Exception as e:
                 failed[model_name] = {"status": "CANDIDATE_FAILED", "reason": getattr(e, "reason", "INVALID_TRAINING"),
@@ -3706,27 +3786,36 @@ def run_training_task(task_id, session_data, params):
         status = "COMPLETED_WITH_UNAVAILABLE_METRICS" if any(
             item["metric_reasons"] for item in results.values()
         ) else "COMPLETED"
-        tasks.update(task_id, status="complete", result=results, failed_candidates=failed, run_status=status)
+        if modelbench.update(task_id, status="complete", result=results, failed_candidates=failed,
+                             run_status=status, _folder=model_folder):
+            model_folder = None  # The retained task now owns the files.
 
     except Exception as e:
         tb = traceback.format_exc()
         app_logger.error(f"Training Task {task_id} failed: {tb}")
         training_logger.error(f"Training Task {task_id} failed with traceback: {tb}")
         _modelbench_failure(task_id, e)
+    finally:
+        if model_folder is not None:
+            shutil.rmtree(model_folder, ignore_errors=True)
 
 def run_tuning_task(task_id, session_data, params):
     """
     Worker function to run hyperparameter tuning in a background thread.
     """
+    model_folder = None
     try:
-        model_name = params.get('model_name')
-        tasks.update(task_id, status='running', progress=f'Initializing tuning for {model_name}...')
+        model_name = params.get("model_name")
+        if not modelbench.update(task_id, status="running", progress=f"Initializing tuning for {model_name}..."):
+            return
         
         processed_data = session_data.get('processed_data')
         if not processed_data:
             raise ValueError("Processed data not found in session for this task.")
         owner_id = session_data.get('owner_id')
-        model_folder = _get_owned_model_folder(owner_id)
+        directory = Path(_get_owned_model_folder(owner_id), task_id)
+        directory.mkdir()
+        model_folder = directory
 
         partitions, settings, counts, folds = _modelbench_inputs(processed_data, params, tuning=True)
         X_train, _, y_train, _ = partitions
@@ -3798,15 +3887,20 @@ def run_tuning_task(task_id, session_data, params):
         }
 
         tuned_results_data = _publish_modelbench(
-            best_model, model_folder, model_name, partitions, fitted_policy, best_params, search=search,
+            best_model, model_folder, model_name, partitions, fitted_policy, best_params, attempt=session_data['attempt'], search=search,
         )
-        tasks.update(task_id, status="complete", run_status=tuned_results_data["status"], result=tuned_results_data)
+        if modelbench.update(task_id, status="complete", run_status=tuned_results_data["status"],
+                             result=tuned_results_data, _folder=model_folder):
+            model_folder = None
 
     except Exception as e:
         tb = traceback.format_exc()
         app_logger.error(f"Tuning Task {task_id} failed: {tb}")
         training_logger.error(f"Tuning Task {task_id} failed with traceback: {tb}")
         _modelbench_failure(task_id, e)
+    finally:
+        if model_folder is not None:
+            shutil.rmtree(model_folder, ignore_errors=True)
 
 
 def _validate_anonymous_training_options(params):
@@ -3840,19 +3934,50 @@ def _validate_anonymous_training_options(params):
     return None
 
 
-def _resolve_fit_data(params):
-    """Check the session, owner and explicit choices before submitting either job."""
-    data_id = session.get("data_id")
-    if "data_id" in params and (not params["data_id"] or params["data_id"] != data_id):
-        return None, (jsonify(error="The requested training data is stale or not owned by this session. Process the data again."), 403)
-    processed_data = _get_owned_processed_data(data_id)
-    if not processed_data:
-        return None, (jsonify(error="No processed data found. Please process data first."), 400)
+@app.route("/api/training/cancel", methods=["POST"])
+def reserve_modelbench_task():
+    """Atomically invalidate a slot, including when the replacement is never submitted."""
+    params = request.get_json(silent=True)
+    if not isinstance(params, dict):
+        return jsonify(error="Request body must contain a JSON object."), 400
     try:
-        params.update(preprocessing.resolve(params, processed_data.get("preprocessing")))
+        return jsonify(status="reserved", **modelbench.reserve(_modelbench_scope(), params))
+    except RunConflict as exc:
+        return jsonify(error=str(exc), **exc.fields), exc.status
+
+
+def _submit_modelbench(kind, worker):
+    params = request.get_json(silent=True)
+    if not isinstance(params, dict):
+        return jsonify(error="Request body must contain a JSON object."), 400
+    scope = _modelbench_scope()
+    try:
+        attempt, processed = modelbench.claim(scope, kind, params)
+    except RunConflict as exc:
+        return jsonify(error=str(exc)), exc.status
+    task_id = attempt["task_id"]
+    try:
+        params.update(preprocessing.resolve(params, processed.get("preprocessing")))
+        if kind == "training":
+            names = params.get("model_names")
+            if not _is_signed_in():
+                error = _validate_anonymous_training_options(params)
+                if error:
+                    raise ValueError(error)
+            elif (not isinstance(names, list) or not names
+                  or any(not isinstance(name, str) or name not in get_models() for name in names)
+                  or len(names) != len(set(names)) or not isinstance(params.get("hyperparameters", {}), dict)):
+                raise ValueError("Select distinct supported training models and valid settings.")
+            params.setdefault("hyperparameters", {})
     except ValueError as exc:
-        return None, (jsonify(error=str(exc)), 400)
-    return processed_data, None
+        _modelbench_failure(task_id, exc)
+        return jsonify(error=str(exc), **attempt), 400
+    try:
+        executor.submit(worker, task_id, {"processed_data": processed, "owner_id": scope[0], "attempt": attempt}, params)
+    except Exception:
+        _modelbench_failure(task_id, ValueError("Failed to submit task."))
+        return jsonify(error="Failed to submit task.", **attempt), 500
+    return jsonify(status="pending", **attempt), 202
 
 
 @app.route('/train', methods=['POST'])
@@ -3860,113 +3985,39 @@ def _resolve_fit_data(params):
 @limiter.shared_limit(lambda: CORE_ANONYMOUS_LIMITS["training"], "modelbench-runs", exempt_when=_is_signed_in)
 @limiter.limit("10 per minute", exempt_when=lambda: not _is_signed_in())
 def train_model():
-    """
-    Starts a background task for model training and returns a task ID.
-    """
-    params = request.get_json(silent=True)
-    if not isinstance(params, dict):
-        return jsonify({"error": "Request body must contain a JSON object."}), 400
-    processed_data, error = _resolve_fit_data(params)
-    if error:
-        return error
-    if not _is_signed_in():
-        options_error = _validate_anonymous_training_options(params)
-        if options_error:
-            return jsonify({"error": options_error}), 400
-        params.setdefault("hyperparameters", {})
-    
-    owner_id = _get_task_owner_id()
-    session_data_copy = {'processed_data': processed_data, 'owner_id': owner_id}
-    task_id = str(uuid.uuid4())
-    tasks[task_id] = {'status': 'pending', 'owner_id': owner_id, 'kind': 'training'}
-    
-    try:
-        executor.submit(run_training_task, task_id, session_data_copy, params)
-        return jsonify({'task_id': task_id}), 202
-    except Exception as e:
-        tasks.update(task_id, status='error', error=f'Failed to submit task: {str(e)}')
-        return jsonify({'error': f'Failed to start training task: {str(e)}', 'task_id': task_id}), 500
+    return _submit_modelbench("training", run_training_task)
+
 
 @app.route('/tune-hyperparameters', methods=['POST'])
 @app.route('/api/training/tune-hyperparameters', methods=['POST'])
 @limiter.shared_limit(lambda: CORE_ANONYMOUS_LIMITS["training"], "modelbench-runs", exempt_when=_is_signed_in)
 @limiter.limit("5 per minute", exempt_when=lambda: not _is_signed_in())
 def tune_hyperparameters():
-    """
-    Starts a background task for hyperparameter tuning and returns a task ID.
-    """
-    params = request.get_json(silent=True)
-    if not isinstance(params, dict):
-        return jsonify({"error": "Request body must contain a JSON object."}), 400
-    processed_data, error = _resolve_fit_data(params)
-    if error:
-        return error
-    owner_id = _get_task_owner_id()
-    session_data_copy = {'processed_data': processed_data, 'owner_id': owner_id}
-    task_id = str(uuid.uuid4())
-    tasks[task_id] = {'status': 'pending', 'owner_id': owner_id, 'kind': 'tuning'}
-    
-    try:
-        executor.submit(run_tuning_task, task_id, session_data_copy, params)
-        return jsonify({'task_id': task_id}), 202
-    except Exception as e:
-        tasks.update(task_id, status='error', error=f'Failed to submit task: {str(e)}')
-        return jsonify({'error': f'Failed to start tuning task: {str(e)}', 'task_id': task_id}), 500
+    return _submit_modelbench("tuning", run_tuning_task)
+
 
 @app.route('/task-status/<task_id>', methods=['GET'])
 def get_task_status(task_id):
-    """
-    Endpoint for the frontend to poll for the status of a background task.
-    """
-    task = tasks.get(task_id)
-    if not task or task.get('owner_id') != _get_task_owner_id():
-        return jsonify({'status': 'not_found', 'error': 'Training task was not found in this session.'}), 404
-    
-    # Use the custom JSON encoder to handle numpy types in the response
-    public_task = {key: value for key, value in task.items() if key not in {'owner_id', 'kind'}}
-    return Response(json.dumps(public_task, cls=NumpyJSONEncoder, allow_nan=False), mimetype='application/json')
+    task = modelbench.get(_modelbench_scope(), task_id)
+    if not task:
+        return jsonify(status="not_found", error="Training task was not found in this session."), 404
+    public_task = {key: value for key, value in task.items() if not key.startswith("_")}
+    return Response(json.dumps(public_task, cls=NumpyJSONEncoder, allow_nan=False), mimetype="application/json")
+
 
 @app.route('/update-session-data', methods=['POST'])
 def update_session_data():
-    """
-    Allows the frontend to update the session after a task is complete.
-    This is a safer way to handle session updates from async tasks.
-    """
+    """Compatibility check only. A delayed client cannot publish or merge results."""
     data = request.get_json(silent=True)
-    if not isinstance(data, dict):
-        return jsonify({"error": "Request body must contain a JSON object."}), 400
-    data_type = data.get('type')
-    results = data.get('results')
-    if "task_id" in data or not _is_signed_in():
-        task_id = data.get("task_id")
-        task = tasks.get(task_id) if isinstance(task_id, str) else None
-        if not task or task.get("owner_id") != _get_task_owner_id() or task.get("status") != "complete":
-            return jsonify({"error": "Completed task was not found in this session."}), 404
-        if data_type != task.get("kind"):
-            return jsonify({"error": "The task does not match the requested report type."}), 400
-        results = task["result"]
+    if not isinstance(data, dict) or not isinstance(data.get("task_id"), str) or not data["task_id"]:
+        return jsonify(error="A task_id is required."), 400
+    task = modelbench.get(_modelbench_scope(), data["task_id"])
+    if not task or task["status"] != "complete":
+        return jsonify(error="Completed task was not found in this session."), 404
+    if data.get("type") != task["kind"]:
+        return jsonify(error="The task does not match the requested report type."), 400
+    return jsonify(message="Current task verified.", task_id=task["task_id"])
 
-    if data_type == 'training':
-        session['report_data'] = results
-        session['status'] = 'models_trained'
-    elif data_type == 'tuning':
-        # Handle both individual model results and batch results
-        if not session.get('tuning_results'):
-            session['tuning_results'] = {}
-        
-        # Check if results is a single model result with model_name property
-        if isinstance(results, dict) and 'model_name' in results:
-            model_name = results['model_name']
-            session['tuning_results'][model_name] = results
-        # Check if results is a dictionary of model_name: result_data
-        elif isinstance(results, dict):
-            for model_name, result_data in results.items():
-                session['tuning_results'][model_name] = result_data
-        
-        session['status'] = 'model_tuned'
-    
-    session.modified = True
-    return jsonify({"message": "Session updated successfully."})
 
 # --- Workflow Utility and Download Routes ---
 @app.route('/get-models-and-params', methods=['GET'])
@@ -4010,57 +4061,65 @@ def api_update_session_data():
 
 @app.route('/get-status', methods=['GET'])
 def get_status():
-    return jsonify({"status": session.get('status', 'empty')})
+    return jsonify(status=modelbench.status(_modelbench_scope()))
+
+
+def _modelbench_download(kind, *, report=False):
+    def unavailable():
+        return jsonify(error="The requested fit is unavailable."), 404
+
+    args = request.args
+    if (len(args.getlist("task_id")) != 1 or len(args.getlist("model_name")) != 1
+            or args.getlist("history") not in ([], ["1"])):
+        return unavailable()
+    model, task_id = args["model_name"], args["task_id"]
+    history = args.get("history") == "1"
+    scope = _modelbench_scope()
+    task = modelbench.get(scope, task_id, history=history)
+    if not task or task["kind"] != kind:
+        return unavailable()
+    entry = successful_entry(task, model)
+    if not entry:
+        return unavailable()
+    try:
+        payload = verified_model(task, model, entry)
+    except (KeyError, OSError, TypeError, ValueError):
+        return unavailable()
+    tuning = kind == "tuning"
+    label = "history_" if history else ""
+    if report:
+        title = "Tuning Report" if tuning else "Base Model Report"
+        title = f"{'Historical ' if history else ''}{title} ({task_id})"
+        payload = generate_html_report(title, model, entry, "best_params" if tuning else "hyperparameters").encode()
+        filename = f"{'tuning' if tuning else 'base'}_report_{model}_{task_id}.html"
+    else:
+        filename = f"{'tuned_model' if tuning else 'model'}_{model}_{task_id}.pkl"
+    # Rendering and hashing can overlap a cancellation or a newer submission.
+    if not modelbench.get(scope, task_id, history=history):
+        return unavailable()
+    return send_file(io.BytesIO(payload), as_attachment=True, download_name=label + filename,
+                     mimetype="text/html" if report else "application/octet-stream")
+
 
 @app.route('/download-model', methods=['GET'])
 def download_model():
-    model_name = request.args.get('model_name')
-    if not model_name:
-        return jsonify({"error": "Model name required."}), 400
-    if model_name not in get_models():
-        return jsonify({"error": "Unknown model name."}), 400
-    try:
-        filename = f'model_{model_name}.pkl'
-        folder = _get_owned_model_folder()
-        if not os.path.isfile(os.path.join(folder, filename)):
-            return jsonify({"error": "Model file not found."}), 404
-        return send_from_directory(folder, filename, as_attachment=True)
-    except (FileNotFoundError, ValueError):
-        return jsonify({"error": "Model file not found."}), 404
+    return _modelbench_download("training")
+
 
 @app.route('/download-tuned-model', methods=['GET'])
 def download_tuned_model():
-    model_name = request.args.get('model_name')
-    if not model_name:
-        return jsonify({"error": "Model name required."}), 400
-    if model_name not in get_models():
-        return jsonify({"error": "Unknown model name."}), 400
-    try:
-        filename = f'tuned_model_{model_name}.pkl'
-        folder = _get_owned_model_folder()
-        if not os.path.isfile(os.path.join(folder, filename)):
-            return jsonify({"error": "Tuned model file not found."}), 404
-        return send_from_directory(folder, filename, as_attachment=True)
-    except (FileNotFoundError, ValueError):
-        return jsonify({"error": "Tuned model file not found."}), 404
+    return _modelbench_download("tuning")
+
 
 @app.route('/download-base-report', methods=['GET'])
 def download_base_report():
-    model_name = request.args.get('model_name')
-    report_data = session.get('report_data', {}).get(model_name)
-    if not report_data or report_data.get('error'):
-        return "Report data not found.", 404
-    html = generate_html_report("Base Model Report", model_name, report_data, 'hyperparameters')
-    return Response(html, mimetype='text/html', headers={"Content-disposition": f"attachment; filename=base_report_{model_name}.html"})
+    return _modelbench_download("training", report=True)
+
 
 @app.route('/download-tuning-report', methods=['GET'])
 def download_tuning_report():
-    model_name = request.args.get('model_name')
-    tuning_data = session.get('tuning_results', {}).get(model_name)
-    if not tuning_data or tuning_data.get('error'):
-        return "Tuning data not found.", 404
-    html = generate_html_report("Tuning Report", model_name, tuning_data, 'best_params')
-    return Response(html, mimetype='text/html', headers={"Content-disposition": f"attachment; filename=tuning_report_{model_name}.html"})
+    return _modelbench_download("tuning", report=True)
+
 
 # --- Generic Error Handler ---
 @app.errorhandler(429)

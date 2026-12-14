@@ -65,20 +65,6 @@ test("the report distinguishes a missing MCC from a negative winner", {
   const button = name => page.getByRole("button", { name })
   const csv = Array.from({ length: 10 }, (_, i) => "C".repeat(i + 2))
     .map(chain => chain + "O,Active\n" + chain + "N,Inactive\n").join("")
-  // Use real upload and processing. Supply a deterministic partial result for display.
-  await page.route("**/api/training/train", route => route.fulfill({ status: 202, json: { task_id: "fixture" } }))
-  await page.route("**/api/training/update-session-data", route => route.fulfill({ json: {} }))
-  await page.route("**/api/training/task-status/fixture", route => route.fulfill({ json: {
-    status: "complete", failed_candidates: { GaussianNB: { status: "CANDIDATE_FAILED" } },
-    result: {
-      DecisionTreeClassifier: {
-        status: "COMPLETED_WITH_UNAVAILABLE_METRICS", metrics: { accuracy: 0.5, mcc: null },
-        metric_reasons: { mcc: "CONSTANT_PREDICTIONS", roc_auc: "MISSING_PROBABILITIES" },
-        plots: { cm: [[2, 0], [2, 0]], roc: null },
-      },
-      LogisticRegression: { metrics: { accuracy: 0, mcc: -1 }, plots: { cm: [[0, 2], [2, 0]] } },
-    },
-  } }))
   await page.goto("/ModelBench")
   await page.locator("#file-input").setInputFiles({ name: "fixture.csv", mimeType: "text/csv",
     buffer: Buffer.from("smiles,bioactivity_class\n" + csv) })
@@ -87,10 +73,41 @@ test("the report distinguishes a missing MCC from a negative winner", {
   await button(/Process Data/).click()
   await button(/Proceed to Model Training/).click()
   await button(/Show .* more classifiers/).click()
-  await page.getByRole("checkbox", { name: "DecisionTreeClassifier", exact: true }).check()
+  const models = ["DecisionTreeClassifier", "LogisticRegression", "GaussianNB"]
+  for (const name of models) await page.getByRole("checkbox", { name, exact: true }).check()
+
+  // Keep upload, processing and reservation real. Supply a deterministic partial fit.
+  const reservation = page.waitForResponse("**/api/training/cancel").then(response => response.json())
+  await page.route("**/api/training/train", async route => {
+    const { status, ...task } = await reservation
+    assert.equal(status, "reserved")
+    const body = route.request().postDataJSON()
+    assert.equal(body.task_id, task.task_id)
+    assert.equal(body.data_id, task.data_id)
+    assert.deepEqual(body.model_names.toSorted(), models.toSorted())
+    const artifact = model_name => ({ ...task, model_name, artifact_kind: "trained_model" })
+    await page.route("**/api/training/task-status/" + task.task_id, poll => poll.fulfill({ json: {
+      ...task, status: "complete",
+      failed_candidates: { GaussianNB: { status: "CANDIDATE_FAILED", error: "GaussianNB failed to fit" } },
+      result: {
+        DecisionTreeClassifier: {
+          status: "COMPLETED_WITH_UNAVAILABLE_METRICS", metrics: { accuracy: 0.5, mcc: null },
+          artifact_metadata: artifact("DecisionTreeClassifier"),
+          metric_reasons: { mcc: "CONSTANT_PREDICTIONS", roc_auc: "MISSING_PROBABILITIES" },
+          plots: { cm: [[2, 0], [2, 0]], roc: null },
+        },
+        LogisticRegression: {
+          status: "COMPLETED", artifact_metadata: artifact("LogisticRegression"),
+          metrics: { accuracy: 0, mcc: -1 }, plots: { cm: [[0, 2], [2, 0]] },
+        },
+      },
+    } }))
+    await route.fulfill({ status: 202, json: { ...task, status: "pending" } })
+  })
   await button(/Train Selected Models/).click()
   await button("DecisionTreeClassifier").click()
   await expect(page.getByText(/MCC unavailable because/)).toBeVisible()
+  await expect(page.getByRole("alert").filter({ hasText: "GaussianNB failed to fit" })).toBeVisible()
   await expect(button("GaussianNB")).toHaveCount(0)
   await expect(button("Download Model")).toBeVisible()
   await expect(page.locator("#cm-chart-DecisionTreeClassifier")).toBeVisible()

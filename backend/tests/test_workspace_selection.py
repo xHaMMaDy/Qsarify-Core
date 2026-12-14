@@ -224,7 +224,7 @@ def test_selection_download_scope(monkeypatch, tmp_path, kind):
     path = Path(candidate["artifact_path"])
     sidecar = Path(candidate["manifest_path"])
     deployment = {
-        "id": str(uuid.uuid4()), "artifact_id": str(uuid.uuid4()), "user_id": str(uuid.uuid4()),
+        "id": str(uuid.uuid4()), "artifact_id": str(uuid.uuid4()), "user_id": "owner",
         "allow_public_download": True, "manifest": candidate["manifest"],
     }
     monkeypatch.setattr(qsarify_app, "_workspace_artifact_path", lambda _: path)
@@ -256,13 +256,32 @@ def test_selection_download_scope(monkeypatch, tmp_path, kind):
             assert public["selection"] == candidate["selection"]
             assert not {"split_assignments", "fitted_reference_rows", "metrics", "selection_score"} & public.keys()
 
+    root = {
+        "id": "run", "workspace_id": "study", "user_id": "owner", "parent_run_id": None,
+        "architecture": "separate_models", "execution_scope": "single", "status": "ready_for_review",
+        "attempt_count": 1, "task_type": "classification", "model_names": [SVM],
+        "artifact_ids": [deployment["artifact_id"]], "cancel_requested": False,
+        "result_summary": {"architecture": "separate_models", "task_type": "classification", "attempt_count": 1},
+    }
+    artifact = {
+        "id": deployment["artifact_id"], "user_id": "owner", "workspace_id": "study",
+        "training_run_id": "run", "workspace_target_id": "target", "task_type": "classification",
+        "architecture": "separate_models", "model_family": SVM, "status": "approved",
+        "model_card": {"training_run_id": "run", "architecture": "separate_models",
+                        "task_type": "classification", "attempt_count": 1},
+        "artifact_path": str(path), "storage_key": "fixture.joblib",
+    }
+
     class PrivateStore:
         def request(self, method, table, *, params):
-            assert method == "GET" and table == "ti_model_artifacts"
-            assert params["workspace_id"] == "eq.study"
-            if params.get("user_id") not in (None, "eq.owner"):
-                return []
-            return [{"id": deployment["artifact_id"]}]
+            assert method == "GET"
+            if table == "ti_model_artifacts":
+                assert params["workspace_id"] == "eq.study"
+                if params.get("user_id") not in (None, "eq.owner"):
+                    return []
+                return [artifact]
+            assert table == "ti_training_runs" and params["id"] == "eq.run"
+            return [root]
 
     monkeypatch.setattr(qsarify_app, "_workspace_store", PrivateStore)
     url = f"/api/target-intelligence/artifact-download?workspace_id=study&artifact_id={deployment['artifact_id']}&kind={kind}"

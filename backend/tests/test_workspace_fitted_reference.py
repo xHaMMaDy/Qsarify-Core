@@ -42,9 +42,10 @@ def _train(tmp_path, rows, architecture="separate_models", family="logistic_regr
 
 
 class FixtureStore:
-    def __init__(self, datasets=(), artifact=None):
+    def __init__(self, datasets=(), artifact=None, training_run=None):
         self.datasets = list(datasets)
         self.artifact = artifact
+        self.training_run = training_run
         self.prediction_reads = []
 
     def get_training_datasets_for_run(self, dataset_ids, workspace_id, owner_id):
@@ -60,6 +61,9 @@ class FixtureStore:
         if table == "ti_model_artifacts":
             assert params["workspace_id"] == f"eq.{WORKSPACE}"
             return [self.artifact]
+        if table == "ti_training_runs" and self.training_run is not None:
+            assert params["id"] == f"eq.{self.training_run['id']}"
+            return [self.training_run.copy()]
         if table == "ti_training_datasets":
             return self.datasets[:1]
         raise AssertionError(table)
@@ -228,7 +232,16 @@ def test_candidate_domain_distinguishes_borderline_from_out_of_domain(tmp_path):
 
 def test_deployment_validation_requires_fitted_reference_manifest(monkeypatch, tmp_path):
     artifact, _, _, _ = _train(tmp_path, _partition_records())
-    store = FixtureStore(artifact=artifact)
+    artifact.update(status="approved", training_run_id="run-a", workspace_target_id="target-a")
+    artifact["model_card"].update(training_run_id="run-a", attempt_count=1)
+    run = {
+        "id": "run-a", "user_id": OWNER, "workspace_id": WORKSPACE, "execution_scope": "single",
+        "parent_run_id": None, "attempt_count": 1, "cancel_requested": False,
+        "architecture": artifact["architecture"], "task_type": artifact["task_type"],
+        "model_names": [artifact["model_family"]], "dataset_ids": artifact["training_dataset_ids"],
+        "status": "failed", "artifact_ids": [],
+    }
+    store = FixtureStore(artifact=artifact, training_run=run)
     monkeypatch.setattr(qsarify_app, "_workspace_store", lambda: store)
     monkeypatch.setenv("QSARIFY_MODEL_ARTIFACT_ROOT", str(tmp_path))
     monkeypatch.delenv("QSARIFY_MODEL_WORKER_URL", raising=False)
@@ -240,6 +253,11 @@ def test_deployment_validation_requires_fitted_reference_manifest(monkeypatch, t
             request.user = {"sub": OWNER}
             return qsarify_app.app.make_response(qsarify_app.target_intelligence_deploy())
 
+    unpublished = validate()
+    assert unpublished.status_code == 409
+    assert unpublished.get_json()["code"] == "artifact_unpublished"
+
+    run.update(status="ready_for_review", artifact_ids=[artifact["id"]])
     allowed = validate()
     assert allowed.status_code == 200
     assert allowed.get_json()["artifact_sha256"] == artifact["checksum_sha256"]

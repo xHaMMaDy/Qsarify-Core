@@ -1,7 +1,7 @@
 "use client"
 
 import { fitOptions, describeFit } from "@/lib/modelbench-preprocessing"
-import { formatMetric, highestMetric, metricNotes, tuningFailureDetails } from "./metrics"
+import { formatMetric, highestMetric, metricNotes } from "./metrics"
 import { computeErrorMessage, readComputeError } from "@/lib/compute-errors"
 
 import { useEffect, useRef, useCallback, useMemo, useState } from "react"
@@ -9,11 +9,10 @@ import { useModelBenchState } from "../../hooks/useModelBenchState"
 import { useClientLogger } from "../../hooks/useClientLogger"
 import { useKeyboardShortcuts } from "@/hooks/useKeyboardShortcuts"
 import { LoadingSpinner } from "../../components/ui/loading-spinner"
-import { Progress } from "../../components/ui/progress"
 import { Skeleton } from "../../components/ui/skeleton"
 import Link from "next/link"
 import { FlaskConical, Brain, BarChart3, TestTubes, Rocket, Sparkles, Clock, Database, Crosshair, ChevronRight, Upload, Download, Loader2, ChevronDown, RefreshCw } from "lucide-react"
-import { motion, AnimatePresence } from "framer-motion"
+import { motion, MotionConfig } from "framer-motion"
 import SciTerm from "@/components/shared/SciTerm"
 import { cn } from "@/lib/utils"
 
@@ -161,6 +160,7 @@ function FeatureImportanceChart({ id, result }: { id: string; result: Importance
         }],
       },
       options: {
+        animation: false,
         responsive: true,
         maintainAspectRatio: false,
         indexAxis: "y",
@@ -232,15 +232,14 @@ export default function ModelBenchPage() {
     modelConfigs,
     hyperparameters,
     testSize,
-    isTraining,
+    busy,
+    issues,
+    downloads,
     trainingTaskId,
     trainingResults,
     activeReportTab,
     tuningResults,
-    downloadingTunedModel,
-    downloadingTuningReport,
     activeTuningTab,
-    tuningStatus,
     toasts,
     errorModal,
     changelogModalOpen,
@@ -256,21 +255,20 @@ export default function ModelBenchPage() {
     enableTab,
     switchTab,
     showToast,
-    removeToast,
     showErrorModal,
     hideErrorModal,
     setStatus,
-    updateModelConfig,
-    toggleModelSelection,
-    updateHyperparameter,
-    setTrainingResults,
     resetSession,
-    resetTraining,
-    resetTuning,
-    updateTuningStatus,
-    setDownloadingTunedModel,
-    setDownloadingTuningReport,
+    runFit,
+    download,
   } = useModelBenchState()
+
+  const isTraining = Boolean(busy[""])
+  const [resetting, setResetting] = useState(false)
+  const retry = useRef<HTMLButtonElement>(null)
+  useEffect(() => {
+    if (Object.keys(issues).length && !Object.keys(busy).length) retry.current?.focus()
+  }, [issues, busy])
 
   // Initialize client-side logging
   const logger = useClientLogger()
@@ -332,7 +330,7 @@ export default function ModelBenchPage() {
       key: "Enter",
       ctrl: true,
       handler: () => {
-        if (!isTraining && selectedModelCount > 0) {
+        if (fit && !isTraining && !errorModal.isOpen && !changelogModalOpen) {
           runTraining()
         }
       },
@@ -448,7 +446,8 @@ export default function ModelBenchPage() {
   }
 
   // Enhanced API call function with comprehensive error handling
-  const apiCall = async (endpoint: string, options: RequestInit & { isDownload?: boolean; isPolling?: boolean } = {}) => {
+  const apiCall = async (endpoint: string, options: RequestInit) => {
+    const current = trackDataset()
     const startTime = Date.now()
     
     // Log API call start
@@ -461,14 +460,15 @@ export default function ModelBenchPage() {
     
     try {
       const response = await fetch(endpoint, { 
-        ...options, 
-        credentials: 'include' 
+        ...options,
+        signal: options.signal ? AbortSignal.any([current.signal, options.signal]) : current.signal,
+        credentials: 'include'
       })
       
       const duration = Date.now() - startTime
       
       if (!response.ok) throw new Error(await readComputeError(response))
-      const data = options.isDownload ? await response.blob() : await response.json()
+      const data = await response.json()
       logger.logApiCall({
         endpoint,
         method: options.method || 'GET',
@@ -482,6 +482,7 @@ export default function ModelBenchPage() {
       const message = computeErrorMessage(error, "Could not reach ModelBench. Check your connection and try again.")
       const duration = Date.now() - startTime
       
+      if (!current()) throw error
       // Log the error
       logger.logApiCall({
         endpoint,
@@ -492,10 +493,7 @@ export default function ModelBenchPage() {
         type: 'error'
       })
       
-      // Avoid showing modal for polling errors if they are handled elsewhere
-      if (!options.isPolling) {
-        showErrorModal('ModelBench request failed', message)
-      }
+      showErrorModal('ModelBench request failed', message)
       console.error(`API call to ${endpoint} failed:`, error)
       throw new Error(message)
     }
@@ -538,7 +536,8 @@ export default function ModelBenchPage() {
     })
 
     invalidateDataset()
-    updateState('isUploading', true)
+    const current = trackDataset()
+    updateMultipleState({ isUploading: true, uploadedFiles: [], filePreviews: {}, enabledTabs: [1] })
     const formData = new FormData()
     selectedFiles.forEach((file) => formData.append("files", file))
 
@@ -547,6 +546,7 @@ export default function ModelBenchPage() {
         method: "POST",
         body: formData,
       })
+      if (!current()) return
       
       logger.logUserAction({
         action: 'file_upload_success',
@@ -574,7 +574,7 @@ export default function ModelBenchPage() {
         timestamp: new Date().toISOString()
       })
     } finally {
-      updateState('isUploading', false)
+      if (current()) updateState('isUploading', false)
     }
   }
 
@@ -651,401 +651,31 @@ export default function ModelBenchPage() {
         timestamp: new Date().toISOString()
       })
     } finally {
-      updateState('isProcessing', false)
+      if (current()) updateState('isProcessing', false)
     }
   }
 
   const fit = fitOptions(dataId, processSummary?.preprocessing, testSize)
 
-  // Model training
-  const runTraining = async () => {
-    if (!fit) {
-      showToast("Process the data with your current feature settings first.", "warning")
-      return
-    }
-    const current = trackDataset()
-    const selectedModelNames = Object.keys(modelConfigs).filter((name) => modelConfigs[name].selected)
-    if (selectedModelNames.length === 0) {
-      showToast("Please select at least one model", "error")
-      logger.logUserAction({
-        action: 'training_validation_error',
-        details: { error: 'No models selected' },
-        timestamp: new Date().toISOString()
-      })
-      return
-    }
-
-    // Log training start
-    logger.logUserAction({
-      action: 'start_training',
-      details: { 
-        selectedModels: selectedModelNames,
-        testSize,
-        dataId
-      },
-      timestamp: new Date().toISOString()
-    })
-
-    updateState('isTraining', true)
-    trainingModelCountRef.current = selectedModelNames.length
-
-    const params = {
-      model_names: selectedModelNames,
-      hyperparameters: Object.fromEntries(selectedModelNames.map((name) => [name, modelConfigs[name].hyperparameters])),
-      ...fit,
-    }
-
-    try {
-      const data = await apiCall("/api/training/train", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(params),
-      })
-
-      logger.logUserAction({
-        action: 'training_task_created',
-        details: { taskId: data.task_id, selectedModels: selectedModelNames },
-        timestamp: new Date().toISOString()
-      })
-
-      if (!current()) return
-      updateState('trainingTaskId', data.task_id)
-      
-      // Check if task failed immediately (e.g., executor submission failure)
-      setTimeout(async () => {
-        try {
-          const initialStatus = await apiCall(`/api/training/task-status/${data.task_id}`, { isPolling: true })
-          if (!current()) return
-          if (initialStatus.status === "error") {
-            const errorMessage = initialStatus.error || "Training failed to start"
-            
-            logger.logUserAction({
-              action: 'training_startup_error',
-              details: { taskId: data.task_id, error: errorMessage },
-              timestamp: new Date().toISOString()
-            })
-            
-            showErrorModal("Training Startup Error", errorMessage)
-            updateState('isTraining', false)
-            updateState('trainingTaskId', null)
-            return
-          }
-        } catch (error) {
-          console.error("Failed to check initial task status:", error)
-          logger.logUserAction({
-            action: 'training_status_check_error',
-            details: { taskId: data.task_id, error: String(error) },
-            timestamp: new Date().toISOString()
-          })
-        }
-        
-        // Start normal polling if no immediate error
-        if (current()) pollTrainingStatus(data.task_id, current)
-      }, 500) // Check after 500ms to catch immediate failures
-      
-    } catch (error) {
-      // Error already handled by apiCall
-      logger.logUserAction({
-        action: 'training_error',
-        details: { error: String(error), selectedModels: selectedModelNames },
-        timestamp: new Date().toISOString()
-      })
-      if (!current()) return
-      updateState('isTraining', false)
-    }
+  const runTraining = () => {
+    trainingModelCountRef.current = selectedModelCount
+    void runFit(fit, "", false, setTrainingPhase)
   }
 
-  // Poll training status
-  const pollTrainingStatus = async (taskId: string, current: () => boolean) => {
-    const poll = async () => {
-      try {
-        const result = await apiCall(`/api/training/task-status/${taskId}`, { isPolling: true })
-        if (!current()) return
-
-        if (result.status === "complete") {
-          logger.logUserAction({
-            action: 'training_completed',
-            details: { taskId, results: result.result },
-            timestamp: new Date().toISOString()
-          })
-          
-          updateState('trainingResults', result.result)
-          updateState('isTraining', false)
-          updateState('trainingTaskId', null)
-          enableTab(4)
-          switchTab(4)
-          const failures = Object.keys(result.failed_candidates ?? {})
-          if (failures.length) showToast("Training failed for " + failures.join(", ") + ". Only successful models are shown.", "warning")
-          else showToast("Training completed successfully!", "success")
-          
-          // Update session data for PDF downloads
-          try {
-            await apiCall("/api/training/update-session-data", {
-              method: "POST",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({ type: "training", task_id: taskId }),
-            })
-          } catch (error) {
-            console.error("Failed to update session data:", error)
-            logger.logUserAction({
-              action: 'training_session_update_error',
-              details: { taskId, error: String(error) },
-              timestamp: new Date().toISOString()
-            })
-          }
-        } else if (result.status === "error") {
-          const errorMessage = result.error || "Training failed. Review model/data settings and retry from the Training stage."
-          
-          logger.logUserAction({
-            action: 'training_failed',
-            details: { taskId, error: errorMessage },
-            timestamp: new Date().toISOString()
-          })
-          
-          showErrorModal("Training Error", errorMessage)
-          updateState('isTraining', false)
-          updateState('trainingTaskId', null)
-        } else if (result.status === "not_found") {
-          // Task not found on server (likely due to server restart)
-          logger.logUserAction({
-            action: 'training_task_not_found',
-            details: { taskId },
-            timestamp: new Date().toISOString()
-          })
-          
-          updateState('isTraining', false)
-          updateState('trainingTaskId', null)
-          showToast("Training task was reset. Please start training again.", "warning")
-        } else if (result.status === "pending" || result.status === "running") {
-          // Show progress if available
-          if (result.progress) {
-            setTrainingPhase(result.progress)
-            logger.logUserAction({
-              action: 'training_progress',
-              details: { taskId, progress: result.progress, status: result.status },
-              timestamp: new Date().toISOString()
-            })
-          }
-          // Continue polling
-          setTimeout(poll, 2000)
-        } else {
-          // Unknown status, continue polling but log it
-          console.warn(`Unknown task status: ${result.status}`)
-          logger.logUserAction({
-            action: 'training_unknown_status',
-            details: { taskId, status: result.status },
-            timestamp: new Date().toISOString()
-          })
-          setTimeout(poll, 2000)
-        }
-      } catch (error) {
-        if (!current()) return
-        console.error("Polling error:", error)
-        logger.logUserAction({
-          action: 'training_polling_error',
-          details: { taskId, error: String(error) },
-          timestamp: new Date().toISOString()
-        })
-        showErrorModal("Training Status Error", `Unable to refresh training status. Check network/API health, then retry training. Details: ${String(error)}`)
-        updateState('isTraining', false)
-        updateState('trainingTaskId', null)
-      }
-    }
-    poll()
-  }
-
-  // Handle individual model tuning
-  const handleStartTuning = async (modelName: string) => {
-    if (!fit) {
-      showToast("Process the data again before tuning.", "warning")
-      return
-    }
-    const current = trackDataset()
-    // Log tuning start
-    logger.logTuningStep({
-      step: 'tuning_start',
-      modelName,
-      testSize,
-      timestamp: new Date().toISOString()
-    })
-    
-    logger.logUserAction({
-      action: 'start_hyperparameter_tuning',
-      details: { modelName, testSize },
-      timestamp: new Date().toISOString()
-    })
-    
-    updateTuningStatus(modelName, 'running')
-    
-    try {
-      const data = await apiCall("/api/training/tune-hyperparameters", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ 
-          model_names: [modelName],
-          ...fit,
-        }),
-      })
-
-      logger.logTuningStep({
-        step: 'tuning_task_created',
-        modelName,
-        taskId: data.task_id,
-        timestamp: new Date().toISOString()
-      })
-
-      if (!current()) return
-      showToast(`Hyperparameter tuning started for ${modelName}`, "info")
-      pollIndividualTuningStatus(data.task_id, modelName, current)
-    } catch (error) {
-      logger.logTuningStep({
-        step: 'tuning_error',
-        modelName,
-        error: String(error),
-        timestamp: new Date().toISOString()
-      })
-      
-      if (!current()) return
-      updateTuningStatus(modelName, 'error')
-    }
-  }
-
-  // Poll individual model tuning status
-  const pollIndividualTuningStatus = async (taskId: string, modelName: string, current: () => boolean) => {
-    const poll = async () => {
-      try {
-        const result = await apiCall(`/api/training/task-status/${taskId}`, { isPolling: true })
-        if (!current()) return
-
-        if (result.status === "complete") {
-          updateTuningStatus(modelName, 'completed')
-          showToast(`Hyperparameter tuning completed for ${modelName}!`, "success")
-          // Transform Flask backend structure to frontend expected structure
-          const transformedResult = {
-            ...result.result,
-            confusion_matrix: result.result.plots?.cm || null,
-            roc_data: result.result.plots?.roc || null,
-          }
-          // Update tuning results using functional update to avoid stale closure
-          updateState('tuningResults', (prevResults: any) => ({ ...prevResults, [modelName]: transformedResult }))
-          // Set the active tuning tab to the completed model
-          updateState('activeTuningTab', modelName)
-          enableTab(5)
-          switchTab(5)
-          
-          // Update session data for PDF downloads
-          try {
-            await apiCall("/api/training/update-session-data", {
-              method: "POST",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({ type: 'tuning', task_id: taskId })
-            })
-          } catch (error) {
-            console.error('Failed to update session data:', error)
-          }
-        } else if (result.status === "error") {
-          updateTuningStatus(modelName, 'error')
-          const details = tuningFailureDetails(result.failed_candidates)
-          showErrorModal("Tuning Error", [`Tuning failed for ${modelName}: ${result.error}`, details].filter(Boolean).join(" "))
-        } else if (result.status === "not_found") {
-          updateTuningStatus(modelName, 'error')
-          showToast(`Tuning task for ${modelName} was reset. Please start tuning again.`, "warning")
-        } else {
-          // Continue polling
-          setTimeout(poll, 2000)
-        }
-      } catch (error) {
-        if (!current()) return
-        updateTuningStatus(modelName, 'error')
-        showErrorModal("Polling Error", computeErrorMessage(error, `Failed to check tuning status for ${modelName}.`))
-      }
-    }
-    poll()
-  }
-
-  // Reset application
   const handleReset = async () => {
+    resetSession()
+    setShowAllClassifiers(false)
+    setShowAllRows({})
+    setExpandedColumns({})
+    setResetting(true)
+    const current = trackDataset()
     try {
-      await apiCall("/api/training/reset", { method: "POST" })
-      // Reset all state using the centralized reset function
-      resetSession()
-      showToast("Application reset successfully", "success")
-    } catch (error) {
-      // Error already handled by apiCall
-    }
-  }
-
-  // Enhanced download functionality with comprehensive error handling
-  const handleDownload = async (endpoint: string, filename: string, type: 'model' | 'report' = 'model') => {
-    try {
-      const blob = await apiCall(endpoint, { isDownload: true })
-      
-      // Create download link
-      const url = window.URL.createObjectURL(blob as Blob)
-      const link = document.createElement('a')
-      link.href = url
-      link.download = filename
-      link.style.display = 'none'
-      document.body.appendChild(link)
-      link.click()
-      
-      // Delay cleanup to let the browser process the download
-      setTimeout(() => {
-        document.body.removeChild(link)
-        window.URL.revokeObjectURL(url)
-      }, 1000)
-      
-      showToast(`${type === 'model' ? 'Model' : 'Report'} downloaded successfully!`, "success")
-    } catch (error) {
-      // Error already handled by apiCall
-      console.error(`Download failed for ${filename}:`, error)
-    }
-  }
-
-  // Handler for downloading tuned model
-  const handleDownloadTunedModel = async () => {
-    if (!activeTuningTab || !tuningResults[activeTuningTab]) return
-    
-    setDownloadingTunedModel(true)
-    try {
-      await handleDownload(
-        `/api/download-tuned-model/${activeTuningTab}`,
-        `tuned_model_${activeTuningTab}.pkl`,
-        'model'
-      )
+      await apiCall("/api/training/reset", { method: "POST", signal: AbortSignal.timeout(30000) })
+      if (current()) showToast("Application reset successfully", "success")
+    } catch {
+      // The request error is displayed by apiCall. Keep the local session empty.
     } finally {
-      setDownloadingTunedModel(false)
-    }
-  }
-
-  // Handler for downloading tuning report
-  const handleDownloadTuningReport = async () => {
-    if (!activeTuningTab || !tuningResults[activeTuningTab]) return
-    
-    setDownloadingTuningReport(true)
-    try {
-      await handleDownload(
-        `/api/download-tuning-report/${activeTuningTab}`,
-        `tuning_report_${activeTuningTab}.html`,
-        'report'
-      )
-    } finally {
-      setDownloadingTuningReport(false)
-    }
-  }
-
-  // Enhanced loading state management
-  const setLoadingState = (buttonId: string, isLoading: boolean, loadingText = 'Loading...') => {
-    const button = document.getElementById(buttonId) as HTMLButtonElement
-    if (!button) return
-    
-    if (isLoading) {
-      button.disabled = true
-      button.dataset.originalText = button.textContent || ''
-      button.innerHTML = `<span class="loading-spinner"></span> ${loadingText}`
-    } else {
-      button.disabled = false
-      button.innerHTML = button.dataset.originalText || 'Button'
+      if (current()) setResetting(false)
     }
   }
 
@@ -1090,7 +720,7 @@ export default function ModelBenchPage() {
       { x: 'Predicted\nActive', y: 'Actual\nActive', v: tp, label: `TP: ${tp}`, color: 'rgba(220, 38, 38, 0.8)' }
     ]
     
-    new ChartJS(ctx, {
+    return new ChartJS(ctx, {
       type: 'scatter',
       data: {
         datasets: [{
@@ -1112,6 +742,7 @@ export default function ModelBenchPage() {
         }]
       },
       options: {
+        animation: false,
         responsive: true,
         maintainAspectRatio: false,
         plugins: {
@@ -1193,33 +824,8 @@ export default function ModelBenchPage() {
         }
       }
     })
-    
-    // Add metrics summary below the chart
-    const metricsContainer = document.getElementById(`${canvasId}-metrics`)
-    if (metricsContainer) {
-      metricsContainer.innerHTML = `
-        <div class="mt-4 grid grid-cols-2 md:grid-cols-4 gap-3 text-sm">
-          <div class="bg-secondary/50 p-3 rounded-lg border border-border">
-            <div class="text-muted-foreground text-xs uppercase tracking-wide">Precision</div>
-            <div class="text-foreground font-semibold text-lg">${precision}</div>
-          </div>
-          <div class="bg-secondary/50 p-3 rounded-lg border border-border">
-            <div class="text-muted-foreground text-xs uppercase tracking-wide">Recall</div>
-            <div class="text-foreground font-semibold text-lg">${recall}</div>
-          </div>
-          <div class="bg-secondary/50 p-3 rounded-lg border border-border">
-            <div class="text-muted-foreground text-xs uppercase tracking-wide">Specificity</div>
-            <div class="text-foreground font-semibold text-lg">${specificity}</div>
-          </div>
-          <div class="bg-secondary/50 p-3 rounded-lg border border-border">
-            <div class="text-muted-foreground text-xs uppercase tracking-wide">F1-Score</div>
-            <div class="text-foreground font-semibold text-lg">${f1Score}</div>
-          </div>
-        </div>
-      `
-    }
   }
-  
+
   const renderRocChart = (canvasId: string, rocData: { fpr: number[], tpr: number[], auc: number }, modelName?: string, color?: string) => {
     const canvas = document.getElementById(canvasId) as HTMLCanvasElement
     if (!canvas) return
@@ -1247,7 +853,7 @@ export default function ModelBenchPage() {
                        rocData.auc >= 0.8 ? 'Good' : 
                        rocData.auc >= 0.7 ? 'Fair' : 'Poor'
     
-    new ChartJS(ctx, {
+    return new ChartJS(ctx, {
       type: 'line',
       data: {
         datasets: [{
@@ -1281,12 +887,9 @@ export default function ModelBenchPage() {
         }]
       },
       options: {
+        animation: false,
         responsive: true,
         maintainAspectRatio: false,
-        animation: {
-          duration: 1500,
-          easing: 'easeOutCubic'
-        },
         interaction: {
           intersect: false,
           mode: 'index'
@@ -1431,9 +1034,8 @@ export default function ModelBenchPage() {
     
     const colors = ['#e11d48', '#f59e0b', '#ef4444', '#10b981', '#8b5cf6', '#f97316', '#ec4899', '#06b6d4']
     const datasets = Object.entries(results).map(([modelName, result], index) => {
-      // Handle both training results (plots.roc) and tuning results (roc_data)
-      const rocData = result.plots?.roc || result.roc_data
-      if (!rocData) return null
+      const rocData = result.plots?.roc
+      if (!Number.isFinite(rocData?.auc)) return null
       
       const color = colors[index % colors.length]
       const aucCategory = rocData.auc >= 0.9 ? 'Excellent' : 
@@ -1478,18 +1080,15 @@ export default function ModelBenchPage() {
     
     const allDatasets = [...datasets.filter((dataset): dataset is NonNullable<typeof dataset> => dataset !== null), diagonalDataset]
     
-    new ChartJS(ctx, {
+    return new ChartJS(ctx, {
       type: 'line',
       data: { 
         datasets: allDatasets
       },
       options: {
+        animation: false,
         responsive: true,
         maintainAspectRatio: false,
-        animation: {
-          duration: 1600,
-          easing: 'easeOutCubic'
-        },
         interaction: {
           intersect: false,
           mode: 'index'
@@ -1676,84 +1275,34 @@ export default function ModelBenchPage() {
     return colors[index % colors.length]
   }, [])
 
-  // Render charts when training results are available
+  // Canvas elements exist only while their tab is mounted. Own and destroy
+  // these exact instances, even when the next run selects the same model.
   useEffect(() => {
-    if (trainingResults && activeReportTab && trainingResults[activeReportTab]) {
-      const result = trainingResults[activeReportTab]
-      
-      // Render confusion matrix
-      if (result.plots?.cm) {
-        setTimeout(() => {
-          renderConfusionMatrixChart(`cm-chart-${activeReportTab}`, result.plots.cm as number[][])
-        }, 100)
-      }
-      
-      // Render ROC curve
-      if ('plots' in result && result.plots?.roc) {
-        const modelColor = getModelColor(activeReportTab, trainingResults)
-        setTimeout(() => {
-          renderRocChart(`roc-chart-${activeReportTab}`, result.plots.roc as { fpr: number[]; tpr: number[]; auc: number }, activeReportTab, modelColor)
-        }, 100)
-      }
-    }
-  }, [trainingResults, activeReportTab, getModelColor])
-
-  // Render tuning charts when tuning results are available
-  useEffect(() => {
-    if (tuningResults && Object.keys(tuningResults).length > 0) {
-      const currentTab = activeTuningTab || Object.keys(tuningResults)[0]
-      const result = tuningResults[currentTab]
-      
-      // Get model color once to avoid recalculation
-      const modelColor = getModelColor(currentTab, tuningResults)
-      
-      // Render confusion matrix for tuned model
-      if (result.confusion_matrix) {
-        const canvasId = `tuned-cm-chart-${currentTab}`
-        const canvas = document.getElementById(canvasId)
-        setTimeout(() => {
-          renderConfusionMatrixChart(canvasId, result.confusion_matrix)
-        }, 100)
-      }
-      
-      // Render ROC curve for tuned model
-      if (result.roc_data) {
-        setTimeout(() => {
-          renderRocChart(`tuned-roc-chart-${currentTab}`, result.roc_data, `${currentTab} (Tuned)`, modelColor)
-        }, 200)
-      }
-    }
-  }, [tuningResults, activeTuningTab, getModelColor])
-
-  // Render overlay ROC chart for comparison
-  useEffect(() => {
-    if (trainingResults && Object.keys(trainingResults).length > 1) {
-      setTimeout(() => {
-        renderOverlayRocChart('overlay-roc-chart', trainingResults)
-      }, 100)
-    }
-  }, [trainingResults])
-
-  // Render overlay ROC chart for tuned models comparison
-  useEffect(() => {
-    if (tuningResults && Object.keys(tuningResults).length > 1) {
-      setTimeout(() => {
-        renderOverlayRocChart('tuned-overlay-roc-chart', tuningResults)
-      }, 100)
-    }
-  }, [tuningResults])
-
-
+    if (activeTab !== 4 && activeTab !== 5) return
+    const tuned = activeTab === 5
+    const prefix = tuned ? "tuned-" : ""
+    const results = tuned ? tuningResults : trainingResults
+    const model = tuned ? activeTuningTab : activeReportTab
+    if (!model || !results?.[model]) return
+    const plots = results[model].plots
+    const charts = [
+      plots?.cm && renderConfusionMatrixChart(prefix + "cm-chart-" + model, plots.cm),
+      Number.isFinite(plots?.roc?.auc) && renderRocChart(prefix + "roc-chart-" + model, plots.roc,
+        tuned ? model + " (Tuned)" : model, getModelColor(model, results)),
+      Object.keys(results).length > 1 && renderOverlayRocChart(prefix + "overlay-roc-chart", results),
+    ]
+    return () => charts.forEach(chart => { if (chart) chart.destroy() })
+  }, [activeTab, trainingResults, activeReportTab, tuningResults, activeTuningTab, getModelColor])
 
   return (
-    <>
+    <MotionConfig reducedMotion="user">
       {/* 3D Background Canvas */}
       {/* Canvas removed - 3D background handled by global Background3D component */}
 
 
 
       {/* Toast Container - bottom right snackbar */}
-      <div className="fixed bottom-6 right-6 z-[9999] flex flex-col gap-2">
+      <div className="pointer-events-none fixed bottom-6 right-6 z-[9999] flex flex-col gap-2">
         {toasts.map((toast) => (
           <motion.div
             key={toast.id}
@@ -1786,7 +1335,7 @@ export default function ModelBenchPage() {
           <motion.div
             initial={{ opacity: 0, scale: 0.95 }}
             animate={{ opacity: 1, scale: 1 }}
-            className="relative bg-stone-950/90 backdrop-blur-xl border border-rose-500/30 rounded-2xl shadow-2xl w-full max-w-2xl m-4"
+            role="alert" className="relative bg-stone-950/90 backdrop-blur-xl border border-rose-500/30 rounded-2xl shadow-2xl w-full max-w-2xl m-4"
           >
             <div className="p-6">
               <div className="flex items-start">
@@ -1857,7 +1406,7 @@ export default function ModelBenchPage() {
             <WorkflowBreadcrumb currentStep={2} />
           </motion.div>
 
-          <main>
+          <main id="modelbench">
             <motion.div variants={fadeUp} className="flex flex-col sm:flex-row sm:justify-between sm:items-end gap-4 mb-6 rounded-2xl bg-stone-950/60 backdrop-blur-xl border border-stone-800/50 p-4 sm:p-6 relative overflow-hidden">
               <div>
                 <h2 className="text-sm font-semibold text-stone-300 mb-3">Workflow Stages</h2>
@@ -1876,6 +1425,8 @@ export default function ModelBenchPage() {
                     <button
                       key={tab.id}
                       role="tab"
+                      id={`tab-link-${tab.id}`}
+                      aria-label={`${tab.id}: ${tab.label}`}
                       aria-selected={isActive}
                       aria-controls={`tab-content-${tab.id}`}
                       disabled={!isEnabled}
@@ -1897,13 +1448,43 @@ export default function ModelBenchPage() {
                 })}
               </nav>
               </div>
-              <button id="reset-btn" onClick={handleReset}
+              <button id="reset-btn" onClick={handleReset} disabled={resetting}
                 className="flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-medium border border-stone-700/50 text-stone-400 hover:text-stone-200 hover:bg-stone-800/50 transition-all duration-300 relative z-10"
                 data-tippy-content="Reset all data and start over"
               >
                 <RefreshCw className="w-4 h-4" /> Reset
               </button>
             </motion.div>
+
+            <style>{`
+              #modelbench button:focus-visible { outline: 3px solid #38bdf8; outline-offset: 3px; }
+              @media (prefers-reduced-motion: reduce) {
+                #modelbench *, #modelbench *::before, #modelbench *::after { animation: none !important; transition: none !important; }
+              }
+              #tab-content-4, #tab-content-5 { overflow-wrap: anywhere; }
+              #tab-content-4 table, #tab-content-5 table { overflow-wrap: normal; white-space: nowrap; }
+            `}</style>
+            {Object.entries(busy).map(([key, phase]) => (
+              <div key={key} className="mb-4 flex flex-wrap items-center gap-3" role="status">
+                <span>{key ? `Tuning ${key}` : "Training"} · {phase === "running" ? "In progress" : "Confirming cancellation…"}</span>
+                {phase === "running" && (
+                  <button className="rounded-lg border px-4 py-2" onClick={() => void runFit(fit, key, true)}>
+                    {key ? `Cancel tuning for ${key}` : "Cancel training"}
+                  </button>
+                )}
+              </div>
+            ))}
+            {Object.entries(issues).map(([key, reason], index) => (
+              <div key={key} className="mb-4 rounded-xl border border-amber-500/50 p-4 text-amber-200 [overflow-wrap:anywhere]">
+                <p role="alert">{key ? `Tuning ${key}` : "Training"} · {reason}</p>
+                {!busy[key] && (
+                  <button ref={index === 0 ? retry : undefined} className="mt-3 rounded-lg border px-4 py-2"
+                    onClick={key ? () => void runFit(fit, key) : runTraining}>
+                    {key ? `Retry tuning for ${key}` : "Retry training"}
+                  </button>
+                )}
+              </div>
+            ))}
 
             {/* Tab 1: Data Upload */}
             {activeTab === 1 && (
@@ -2014,7 +1595,7 @@ export default function ModelBenchPage() {
                   )}
                   {selectedFiles.length > 0 && (
                     <div className="mt-8">
-                      <button id="upload-btn" onClick={executeUpload} disabled={isUploading}
+                      <button id="upload-btn" onClick={executeUpload} disabled={isUploading || resetting}
                         className="action-button w-full group relative overflow-hidden bg-primary text-foreground font-semibold py-3 px-5 rounded-xl flex items-center justify-center transition-all duration-500 shadow-lg hover:shadow-xl border border-primary/30 hover:border-primary/50 disabled:cursor-not-allowed"
                       >
                         <div className="absolute inset-0 bg-foreground/5 opacity-0 group-hover:opacity-100 transition-opacity duration-500"></div>
@@ -2282,7 +1863,7 @@ export default function ModelBenchPage() {
                             />
                             {useOneHot && (
                               <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
-                                <span className="text-foreground text-xs font-bold">✓</span>
+                                <span aria-hidden="true" className="text-foreground text-xs font-bold">✓</span>
                               </div>
                             )}
                           </div>
@@ -2304,7 +1885,7 @@ export default function ModelBenchPage() {
                 />
                 {oneHotDropFirst && (
                   <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
-                    <span className="text-foreground text-xs font-bold">✓</span>
+                    <span aria-hidden="true" className="text-foreground text-xs font-bold">✓</span>
                   </div>
                 )}
               </div>
@@ -2330,7 +1911,7 @@ export default function ModelBenchPage() {
                             />
                             {useFingerprints && (
                               <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
-                                <span className="text-foreground text-xs font-bold">✓</span>
+                                <span aria-hidden="true" className="text-foreground text-xs font-bold">✓</span>
                               </div>
                             )}
                           </div>
@@ -2401,7 +1982,7 @@ export default function ModelBenchPage() {
                             />
                             {usePhyschem && (
                               <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
-                                <span className="text-foreground text-xs font-bold">✓</span>
+                                <span aria-hidden="true" className="text-foreground text-xs font-bold">✓</span>
                               </div>
                             )}
                           </div>
@@ -2475,7 +2056,7 @@ export default function ModelBenchPage() {
                         />
                         {useResampling && (
                           <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
-                            <span className="text-foreground text-xs font-bold">✓</span>
+                            <span aria-hidden="true" className="text-foreground text-xs font-bold">✓</span>
                           </div>
                         )}
                       </div>
@@ -2617,7 +2198,7 @@ export default function ModelBenchPage() {
                             onChange={(e) => {
                               const newConfigs = { ...modelConfigs }
                               Object.keys(newConfigs).forEach((model) => {
-                                newConfigs[model].selected = e.target.checked
+                                newConfigs[model] = { ...newConfigs[model], selected: e.target.checked }
                               })
                               updateState('modelConfigs', newConfigs)
                             }}
@@ -2629,7 +2210,7 @@ export default function ModelBenchPage() {
                           />
                           {selectedModelCount === availableModels.length && selectedModelCount > 0 && (
                             <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
-                              <span className="text-foreground text-xs font-bold">✓</span>
+                              <span aria-hidden="true" className="text-foreground text-xs font-bold">✓</span>
                             </div>
                           )}
                         </div>
@@ -2718,7 +2299,7 @@ export default function ModelBenchPage() {
                                     />
                                     {modelConfigs[model]?.selected && (
                                       <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
-                                        <span className="text-foreground text-xs font-bold">✓</span>
+                                        <span aria-hidden="true" className="text-foreground text-xs font-bold">✓</span>
                                       </div>
                                     )}
                                   </div>
@@ -2898,7 +2479,7 @@ export default function ModelBenchPage() {
                                             />
                                             {(modelConfigs[model]?.hyperparameters?.[param] || config.default) && (
                                               <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
-                                                <span className="text-foreground text-xs font-bold">✓</span>
+                                                <span aria-hidden="true" className="text-foreground text-xs font-bold">✓</span>
                                               </div>
                                             )}
                                           </div>
@@ -3064,7 +2645,7 @@ export default function ModelBenchPage() {
                         ))}
                       </div>
                       {activeReportTab && trainingResults[activeReportTab] && (
-                        <div className="bg-card p-8 rounded-3xl border border-border/60 hover:border-border/80 transition-all duration-500 shadow-2xl hover:shadow-xl relative overflow-hidden group">
+                        <div className="bg-card p-3 sm:p-8 rounded-3xl border border-border/60 hover:border-border/80 transition-all duration-500 shadow-2xl hover:shadow-xl relative overflow-hidden group">
                           <div className="absolute inset-0 opacity-0 group-hover:opacity-100 transition-opacity duration-700"></div>
                           <div className="relative z-10">
                             <div className="flex items-center gap-3 mb-8">
@@ -3076,20 +2657,21 @@ export default function ModelBenchPage() {
                               <div className="flex-1 h-px bg-border"></div>
                             </div>
                             
+                            <p className="text-sm mb-2">Training run {trainingTaskId}</p>
                             <p className="text-sm mb-4">{describeFit(trainingResults[activeReportTab].artifact_metadata?.preprocessing)}</p>
                             <p className="text-sm mb-4" role="status">{metricNotes(trainingResults[activeReportTab])}</p>
                             {/* Performance Metrics - Prominently at Top */}
                             <div className="mb-8">
                               <div className="text-center mb-8 p-6 bg-chart-2/10 rounded-2xl border border-chart-2/20">
                                 <div className="text-sm font-medium text-muted-foreground mb-2">Overall Model Accuracy</div>
-                                <div className="text-5xl font-bold text-emerald-400 mb-2">
+                                <div className="text-3xl sm:text-5xl font-bold text-emerald-400 mb-2">
                                   {formatMetric(trainingResults[activeReportTab].metrics?.accuracy, true)}
                                 </div>
                                 <div className="text-sm text-muted-foreground">Training Results</div>
                               </div>
                               
                               {/* Detailed Metrics Grid */}
-                              <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-4 mb-8">
+                              <div className="grid grid-cols-1 sm:grid-cols-3 lg:grid-cols-6 gap-4 mb-8">
                                 <div className="bg-secondary/50 p-4 rounded-xl border border-border/30 text-center">
                                   <div className="text-sm font-medium text-foreground/80 mb-1">Weighted Precision</div>
                                   <div className="text-xl font-bold text-destructive">
@@ -3144,7 +2726,8 @@ export default function ModelBenchPage() {
                               
                               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
                                 <button 
-                                  onClick={() => handleDownload(`/api/download-model/${activeReportTab}`, `${activeReportTab}_model.pkl`, 'model')}
+                                  disabled={!!downloads[""]}
+                                  onClick={() => void download(activeReportTab, false, false)}
                                   className="group relative bg-chart-2 hover:bg-chart-2/90 text-foreground px-6 py-4 rounded-xl font-medium transition-all duration-300 hover:shadow-xl flex items-center justify-center gap-3 border border-chart-2/30 hover:border-chart-2/50"
                                 >
                                   <div className="absolute inset-0 bg-chart-2/20 rounded-xl opacity-0 group-hover:opacity-100 transition-opacity duration-300"></div>
@@ -3157,7 +2740,8 @@ export default function ModelBenchPage() {
                                 </button>
                                 
                                 <button 
-                                  onClick={() => handleDownload(`/api/download-report/${activeReportTab}`, `${activeReportTab}_report.html`, 'report')}
+                                  disabled={!!downloads[""]}
+                                  onClick={() => void download(activeReportTab, false, true)}
                                   className="group relative bg-primary text-foreground px-6 py-4 rounded-xl font-medium transition-all duration-300 hover:shadow-xl flex items-center justify-center gap-3 border border-primary/30 hover:border-primary/50"
                                 >
                                   <div className="absolute inset-0 bg-primary/20 rounded-xl opacity-0 group-hover:opacity-100 transition-opacity duration-300"></div>
@@ -3172,13 +2756,13 @@ export default function ModelBenchPage() {
                                 {/* Hyperparameter Tuning Button - Only show if hyperparameters are available */}
                                 {hyperparameters[activeReportTab] && Object.keys(hyperparameters[activeReportTab]).length > 0 && (
                                   <button 
-                                    onClick={() => handleStartTuning(activeReportTab)}
-                                    disabled={tuningStatus[activeReportTab] === 'running'}
+                                    onClick={() => void runFit(fit, activeReportTab)}
+                                    disabled={!!busy[activeReportTab]}
                                     className="group relative bg-primary hover:bg-primary/90 text-foreground px-6 py-4 rounded-xl font-medium transition-all duration-300 hover:shadow-xl disabled:cursor-not-allowed disabled:opacity-50 flex items-center justify-center gap-3 border border-primary/30 hover:border-primary/50"
                                   >
                                     <div className="absolute inset-0 bg-primary/20 rounded-xl opacity-0 group-hover:opacity-100 transition-opacity duration-300"></div>
                                     <div className="relative z-10 flex items-center gap-3">
-                                      {tuningStatus[activeReportTab] === 'running' ? (
+                                      {!!busy[activeReportTab] ? (
                                         <>
                                           <LoadingSpinner size="sm" />
                                           <span>Tuning...</span>
@@ -3401,7 +2985,7 @@ export default function ModelBenchPage() {
                             </div>
                             <div className="flex-1 h-px bg-border"></div>
                           </div>
-                          <div className="bg-card p-8 rounded-3xl border border-border/50 hover:border-border/70 transition-all duration-500 shadow-2xl hover:shadow-xl relative overflow-hidden transform">
+                          <div className="bg-card p-3 sm:p-8 rounded-3xl border border-border/50 hover:border-border/70 transition-all duration-500 shadow-2xl hover:shadow-xl relative overflow-hidden transform">
                             <div className="absolute inset-0 opacity-0 group-hover:opacity-100 transition-opacity duration-700"></div>
                             <div className="relative z-10">
                               <canvas 
@@ -3473,8 +3057,9 @@ export default function ModelBenchPage() {
                       {(() => {
                         const currentTab = activeTuningTab || Object.keys(tuningResults)[0]
                         return currentTab && tuningResults[currentTab] && (
-                        <div className="bg-secondary/50 p-6 rounded-lg">
+                        <div className="bg-secondary/50 p-3 sm:p-6 rounded-lg">
                           <h4 className="font-semibold text-foreground mb-6">{currentTab} Tuning Results</h4>
+                          <p className="text-sm mb-2">Tuning run {tuningResults[currentTab].artifact_metadata.task_id}</p>
                           <p className="text-sm mb-4">{describeFit(tuningResults[currentTab].artifact_metadata?.preprocessing)}</p>
                           <p className="text-sm mb-4" role="status">{metricNotes(tuningResults[currentTab])}</p>
                           
@@ -3493,19 +3078,19 @@ export default function ModelBenchPage() {
                                   </div>
                                   <div className="flex-1 h-px bg-border"></div>
                                 </div>
-                                <div className="bg-card p-8 rounded-3xl border border-border/60 hover:border-border/80 transition-all duration-500 shadow-2xl hover:shadow-xl relative overflow-hidden transform">
+                                <div className="bg-card p-3 sm:p-8 rounded-3xl border border-border/60 hover:border-border/80 transition-all duration-500 shadow-2xl hover:shadow-xl relative overflow-hidden transform">
                                   <div className="absolute inset-0 opacity-0 group-hover:opacity-100 transition-opacity duration-700"></div>
                                   <div className="relative z-10">
                                     {/* Overall Accuracy - Prominent Display */}
                                     <div className="text-center mb-8 p-6 bg-chart-2/10 rounded-2xl border border-chart-2/20">
                                       <div className="text-sm font-medium text-muted-foreground mb-2">Overall Model Accuracy</div>
-                                      <div className="text-5xl font-bold text-emerald-400 mb-2">
+                                      <div className="text-3xl sm:text-5xl font-bold text-emerald-400 mb-2">
                                         {formatMetric(tuningResults[currentTab].metrics.accuracy, true)}
                                       </div>
                                       <div className="text-sm text-muted-foreground">After Hyperparameter Tuning</div>
                                     </div>
                                     
-                                    <div className="grid grid-cols-2 gap-4 mb-6">
+                                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-6">
                                       <div className="bg-secondary/50 p-4 rounded-xl border border-border/30 text-center">
                                         <div className="text-sm font-medium text-foreground/80 mb-1">Balanced Accuracy</div>
                                         <div className="text-xl font-bold text-cyan-400">{formatMetric(tuningResults[currentTab].metrics.balanced_accuracy)}</div>
@@ -3530,7 +3115,7 @@ export default function ModelBenchPage() {
                                         </thead>
                                         <tbody>
                                           {Object.entries(tuningResults[currentTab].metrics).filter(([className, metrics]: [string, any]) => {
-                                            return ['Active', 'Inactive'].includes(className)
+                                            return ['Active', 'Inactive'].includes(className) && metrics && typeof metrics === 'object' && !Array.isArray(metrics)
                                           }).map(([className, metrics]: [string, any]) => {
                                             return (
                                               <tr key={className} className="border-b border-border/30 hover:bg-secondary/40 transition-colors duration-200">
@@ -3538,7 +3123,7 @@ export default function ModelBenchPage() {
                                                 <td className="px-6 py-4 text-center font-mono text-destructive">{formatMetric(metrics.precision)}</td>
                                                 <td className="px-6 py-4 text-center font-mono text-emerald-400">{formatMetric(metrics.recall)}</td>
                                                 <td className="px-6 py-4 text-center font-mono text-primary">{formatMetric(metrics['f1-score'])}</td>
-                                                <td className="px-6 py-4 text-center font-mono text-foreground/80">{metrics.support ?? 'N/A'}</td>
+                                                <td className="px-6 py-4 text-center font-mono text-foreground/80">{Number.isFinite(metrics.support) ? metrics.support : 'N/A'}</td>
                                               </tr>
                                             )
                                           })}
@@ -3573,7 +3158,7 @@ export default function ModelBenchPage() {
                             <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-8">
                               
                               {/* Confusion Matrix */}
-                              {tuningResults[currentTab].confusion_matrix && (
+                              {tuningResults[currentTab].plots?.cm && (
                                 <div className="group">
                                   <div className="flex items-center gap-3 mb-4">
                                     <div className="w-3 h-3 bg-primary rounded-full animate-pulse"></div>
@@ -3605,14 +3190,14 @@ export default function ModelBenchPage() {
                             </div>
 
                             {/* ROC Curve - Two Column Span */}
-                            {tuningResults[currentTab].roc_data && (
+                            {tuningResults[currentTab].plots?.roc && (
                               <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
                                 <div className="group lg:col-span-2">
                                   <div className="flex items-center gap-3 mb-4">
                                     <div className="w-3 h-3 bg-primary rounded-full animate-pulse"></div>
                                     <h5 className="text-lg font-semibold text-foreground/90 tracking-wide">ROC Curve</h5>
                                     <div className="bg-primary/20 text-primary text-xs px-2 py-1 rounded-full font-medium">
-                                      AUC: {tuningResults[currentTab].roc_data.auc?.toFixed(3) || 'N/A'}
+                                      AUC: {tuningResults[currentTab].plots?.roc.auc?.toFixed(3) || 'N/A'}
                                     </div>
                                     <div className="flex-1 h-px bg-border"></div>
                                   </div>
@@ -3649,13 +3234,13 @@ export default function ModelBenchPage() {
                               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                                 {/* Download Tuned Model Button */}
                                 <button
-                                  onClick={handleDownloadTunedModel}
-                                  disabled={downloadingTunedModel}
+                                  onClick={() => void download(currentTab, true, false)}
+                                  disabled={!!downloads[currentTab]}
                                   className="group relative bg-chart-2 hover:bg-chart-2/90 text-foreground px-6 py-4 rounded-xl font-medium transition-all duration-300 hover:shadow-xl disabled:cursor-not-allowed disabled:opacity-50 flex items-center justify-center gap-3 border border-chart-2/30 hover:border-chart-2/50"
                                 >
                                   <div className="absolute inset-0 bg-chart-2/20 rounded-xl opacity-0 group-hover:opacity-100 transition-opacity duration-300"></div>
                                   <div className="relative z-10 flex items-center gap-3">
-                                    {downloadingTunedModel ? (
+                                    {downloads[currentTab] === "tuned-model" ? (
                                       <>
                                         <LoadingSpinner size="sm" />
                                         <span>Preparing Download...</span>
@@ -3673,13 +3258,13 @@ export default function ModelBenchPage() {
 
                                 {/* Download HTML Report Button */}
                                 <button
-                                  onClick={handleDownloadTuningReport}
-                                  disabled={downloadingTuningReport}
+                                  onClick={() => void download(currentTab, true, true)}
+                                  disabled={!!downloads[currentTab]}
                                   className="group relative bg-primary text-foreground px-6 py-4 rounded-xl font-medium transition-all duration-300 hover:shadow-xl disabled:cursor-not-allowed disabled:opacity-50 flex items-center justify-center gap-3 border border-primary/30 hover:border-primary/50"
                                 >
                                   <div className="absolute inset-0 bg-primary/20 rounded-xl opacity-0 group-hover:opacity-100 transition-opacity duration-300"></div>
                                   <div className="relative z-10 flex items-center gap-3">
-                                    {downloadingTuningReport ? (
+                                    {downloads[currentTab] === "tuning-report" ? (
                                       <>
                                         <LoadingSpinner size="sm" />
                                         <span>Generating Report...</span>
@@ -3796,6 +3381,6 @@ export default function ModelBenchPage() {
           </motion.div>
         </div>
       )}
-    </>
+    </MotionConfig>
   )
 }

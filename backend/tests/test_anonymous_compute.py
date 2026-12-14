@@ -102,20 +102,35 @@ def test_training_and_tuning_share_the_anonymous_budget(client, monkeypatch, fir
         assert response.status_code == 200
         assert response.get_json()["summary"]["processed_shape"] == [2, 8]
 
-    upload_and_prepare({})
-    task = client.post(first, json=params)
+        return response.get_json()["data_id"]
+
+    def run(route, data_id, headers):
+        reserve = {"data_id": data_id, "expected_task_id": None, "type": "training"}
+        if route.endswith("tune-hyperparameters"):
+            # Seed a successful base for the quota probe without charging a fit.
+            with client.session_transaction() as browser:
+                scope = (browser[server.TASK_OWNER_SESSION_KEY], browser.sid)
+            base = server.modelbench.reserve(scope, reserve)
+            server.modelbench.claim(scope, "training", base)
+            assert server.modelbench.update(base["task_id"], status="complete",
+                                           result={"GaussianNB": {"artifact_metadata": {}}})
+            reserve.update(type="tuning", base_task_id=base["task_id"], model_name="GaussianNB")
+        reserved = client.post("/api/training/cancel", json=reserve, headers=headers)
+        assert reserved.status_code == 200, reserved.get_json()
+        return client.post(route, json={**params, **reserved.get_json()}, headers=headers)
+
+    task = run(first, upload_and_prepare({}), {})
     assert task.status_code == 202
     task_id = task.get_json()["task_id"]
-    assert client.get(f"/api/training/task-status/{task_id}").get_json() == {"status": "pending"}
+    assert client.get(f"/api/training/task-status/{task_id}").get_json() == task.get_json()
     with server.app.test_client() as other:
         assert other.get(f"/api/training/task-status/{task_id}").status_code == 404
         assert other.post("/api/training/process-data", json={}).status_code == 400
     assert_rate_limited(client.post(second, json=params))
 
     auth = {"Authorization": "Bearer test-account"}
-    upload_and_prepare(auth)
-    assert client.post(first, json=params, headers=auth).status_code == 202
-    assert client.post(second, json=params, headers=auth).status_code == 202
+    for route in (first, second):
+        assert run(route, upload_and_prepare(auth), auth).status_code == 202
     assert len(queued) == 3
     assert client.get(f"/task-status/{task_id}").status_code == 404
 
@@ -136,6 +151,7 @@ def test_training_and_tuning_share_the_anonymous_budget(client, monkeypatch, fir
         ("POST", "/api/training/update-session-data", 400, 100),
         ("POST", "/reset", 200, 100),
         ("POST", "/api/training/reset", 200, 100),
+        ("POST", "/api/training/cancel", 400, 100),
         ("GET", "/download-model?model_name=GaussianNB", 404, 100),
         ("GET", "/download-tuned-model?model_name=GaussianNB", 404, 100),
         ("GET", "/download-base-report?model_name=GaussianNB", 404, 100),
@@ -149,7 +165,7 @@ def test_modelbench_support_routes_have_session_and_rate_boundaries(client, meth
     assert client.open(path, method=method, headers={"Authorization": "Bearer test-account"}).status_code == expected_status
 
 
-def test_anonymous_report_uses_owned_task_results(client, monkeypatch):
+def test_anonymous_report_rejects_legacy_owner_only_results(client, monkeypatch):
     with client.session_transaction() as session:
         session[server.TASK_OWNER_SESSION_KEY] = "test-session-" + "x" * 32
         owner_id = session[server.TASK_OWNER_SESSION_KEY]
@@ -158,8 +174,8 @@ def test_anonymous_report_uses_owned_task_results(client, monkeypatch):
     monkeypatch.setattr(server, "generate_html_report", lambda _, name, data, _key: f"{name}: {data['verified']}")
 
     payload = {"type": "training", "task_id": task_id, "results": {"GaussianNB": {"verified": False}}}
-    assert client.post("/api/training/update-session-data", json=payload).status_code == 200
-    assert client.get("/download-base-report?model_name=GaussianNB").data == b"GaussianNB: True"
+    assert client.post("/api/training/update-session-data", json=payload).status_code == 404
+    assert client.get(f"/download-base-report?model_name=GaussianNB&task_id={task_id}").status_code == 404
     with server.app.test_client() as other:
         assert other.post("/api/training/update-session-data", json=payload).status_code == 404
 
@@ -226,9 +242,17 @@ def test_anonymous_modelbench_train_tune_and_evaluate(client, monkeypatch):
     # ModelBench sends the numeric slider position. The training worker converts
     # this log-scale setting to the estimator's C value.
     training_params = {"model_names": [model], "hyperparameters": {model: {"C": 0.1}}}
+    slot = {"type": "training", "data_id": prepared.get_json()["data_id"], "expected_task_id": None}
+
+    def reserve():
+        response = client.post("/api/training/cancel", json=slot)
+        assert response.status_code == 200, response.get_json()
+        slot["expected_task_id"] = response.get_json()["task_id"]
+        return response.get_json()
+
     for invalid_c in ("0.1", 5):
         invalid_params = {**training_params, "hyperparameters": {model: {"C": invalid_c}}}
-        rejected = client.post("/api/training/train", json=invalid_params)
+        rejected = client.post("/api/training/train", json={**invalid_params, **reserve()})
         assert rejected.status_code == 400
         assert "parameter C" in rejected.get_json()["error"]
 
@@ -237,7 +261,9 @@ def test_anonymous_modelbench_train_tune_and_evaluate(client, monkeypatch):
         ("tuning", "/api/training/tune-hyperparameters", {"model_name": model}, "/download-tuned-model"),
     ]
     for kind, endpoint, params, download in requests:
-        queued = client.post(endpoint, json={**params, "test_size": 0.2})
+        if kind == "tuning":
+            slot.update(type="tuning", model_name=model, base_task_id=slot["expected_task_id"], expected_task_id=None)
+        queued = client.post(endpoint, json={**params, **reserve(), "test_size": 0.2})
         assert queued.status_code == 202
         task_id = queued.get_json()["task_id"]
         task = client.get(f"/task-status/{task_id}").get_json()
@@ -248,7 +274,7 @@ def test_anonymous_modelbench_train_tune_and_evaluate(client, monkeypatch):
         assert client.post("/api/training/update-session-data", json={
             "type": kind, "task_id": task_id,
         }).status_code == 200
-        with client.get(f"{download}?model_name={model}") as artifact:
+        with client.get(f"{download}?model_name={model}&task_id={task_id}") as artifact:
             assert artifact.status_code == 200
             assert "attachment" in artifact.headers["Content-Disposition"]
 

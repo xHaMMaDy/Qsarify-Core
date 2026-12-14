@@ -57,6 +57,30 @@ function latestStatus(rows: Array<{ workspace_id: string; status: string; create
   return rows?.find((row) => row.workspace_id === workspaceId)?.status || "not_started"
 }
 
+async function latestTrainingStatuses(supabase: Awaited<ReturnType<typeof getAuthenticatedContext>>["supabase"], ids: string[]) {
+  const remaining = new Set(ids)
+  const statuses = new Map<string, string>()
+  // Match Study detail's root order. Drop resolved Studies between pages so a
+  // busy Study cannot crowd out another Study or force a scan of its history.
+  while (remaining.size) {
+    const before = remaining.size
+    const { data, error } = await supabase.from("ti_training_runs").select("workspace_id,status")
+      .in("workspace_id", [...remaining]).is("parent_run_id", null).in("execution_scope", ["parent", "single"])
+      .order("queued_at", { ascending: false }).order("id").limit(100)
+    if (error || !Array.isArray(data)) break
+    if (data.length === 0) {
+      // Only a successful empty batch confirms that no eligible roots exist.
+      for (const id of remaining) statuses.set(id, "not_started")
+      break
+    }
+    for (const row of data) {
+      if (remaining.delete(row.workspace_id)) statuses.set(row.workspace_id, row.status)
+    }
+    if (remaining.size === before) break
+  }
+  return statuses
+}
+
 export async function GET() {
   const currentRequestId = requestId()
   const { supabase, user } = await getAuthenticatedContext()
@@ -76,17 +100,16 @@ export async function GET() {
   const ids = studies.map((study) => study.id)
   if (ids.length === 0) return apiOk({ workspaces: [], workspace: null, targets: [], workspace_v2: true }, 200, currentRequestId)
 
-  const [targetsResult, datasetsResult, runsResult, deploymentsResult, membershipsResult] = await Promise.all([
+  const [targetsResult, datasetsResult, trainingStatuses, deploymentsResult, membershipsResult] = await Promise.all([
     supabase.from("ti_workspace_targets").select("id,workspace_id,report_id,target_key,target_snapshot,created_at").in("workspace_id", ids).order("created_at", { ascending: true }),
     supabase.from("ti_training_datasets").select("workspace_id,status,created_at").in("workspace_id", ids).order("created_at", { ascending: false }),
-    supabase.from("ti_training_runs").select("workspace_id,status,created_at").in("workspace_id", ids).order("created_at", { ascending: false }),
+    latestTrainingStatuses(supabase, ids),
     supabase.from("ti_model_deployments").select("workspace_id,status,created_at").in("workspace_id", ids).order("created_at", { ascending: false }),
     supabase.from("ti_workspace_members").select("workspace_id,role").eq("user_id", user.id).in("workspace_id", ids).not("accepted_at", "is", null).is("revoked_at", null),
   ])
 
   const targets = (targetsResult.data || []) as StudyListTarget[]
   const datasetStatuses = (datasetsResult.data || []) as StudyListStatus[]
-  const trainingStatuses = (runsResult.data || []) as StudyListStatus[]
   const deploymentStatuses = (deploymentsResult.data || []) as StudyListStatus[]
   const membershipMap = new Map((membershipsResult.data || [] as StudyListMembership[]).map((membership: StudyListMembership) => [membership.workspace_id, membership.role]))
   const workspaces = studies.map((study: StudyListRow) => {
@@ -97,7 +120,7 @@ export async function GET() {
       target_count: studyTargets.length,
       target_names: studyTargets.slice(0, MAX_TARGETS_PER_STUDY).map((target) => targetDisplayName(target.target_snapshot)),
       dataset_status: latestStatus(datasetStatuses, study.id),
-      training_status: latestStatus(trainingStatuses, study.id),
+      training_status: trainingStatuses.get(study.id) || "unavailable",
       deployment_status: latestStatus(deploymentStatuses, study.id),
     }
   })

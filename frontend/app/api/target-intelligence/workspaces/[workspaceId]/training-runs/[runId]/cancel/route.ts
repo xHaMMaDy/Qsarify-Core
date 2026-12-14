@@ -1,20 +1,25 @@
+import { RUN_SELECT, isRoot, changeAttempt, visibleRun } from "@/lib/workspace-publication"
 import { NextResponse } from "next/server"
 import { getWorkspaceAccess } from "@/lib/target-intelligence/workspace-server"
 
 export const dynamic = "force-dynamic"
 const UUID = /^[0-9a-f-]{36}$/i
 
-export async function POST(_request: Request, { params }: { params: Promise<{ workspaceId: string; runId: string }> }) {
+export async function POST(request: Request, { params }: { params: Promise<{ workspaceId: string; runId: string }> }) {
   const { workspaceId, runId } = await params
   if (!UUID.test(workspaceId) || !UUID.test(runId)) return NextResponse.json({ error: "Invalid workspace or run ID" }, { status: 400 })
   const access = await getWorkspaceAccess(workspaceId, ["owner", "admin", "editor"])
   if (!access.access) return NextResponse.json({ error: access.error || "Training access denied", code: access.code }, { status: access.status || 500 })
-  const current = await access.access.supabase.from("ti_training_runs").select("id,status").eq("id", runId).eq("workspace_id", workspaceId).maybeSingle()
-  if (current.error) return NextResponse.json({ error: "Unable to load training run" }, { status: 500 })
-  if (!current.data) return NextResponse.json({ error: "Training run not found" }, { status: 404 })
-  const cancellable = ["queued", "validating", "training", "evaluating", "cancelling"].includes(current.data.status)
-  if (!cancellable) return NextResponse.json({ error: "Training run is already terminal" }, { status: 409 })
-  const update = await access.access.supabase.from("ti_training_runs").update(current.data.status === "queued" ? { status: "cancelled", progress_stage: "cancelled", cancel_requested: true, completed_at: new Date().toISOString() } : { status: "cancelling", progress_stage: "cancelling", cancel_requested: true }).eq("id", runId).select("id,status,progress_stage,cancel_requested").single()
-  if (update.error || !update.data) return NextResponse.json({ error: "Unable to cancel training run" }, { status: 500 })
-  return NextResponse.json({ run: update.data })
+  const { data: run, error } = await access.access.supabase.from("ti_training_runs").select(RUN_SELECT)
+    .eq("id", runId).eq("workspace_id", workspaceId).eq("user_id", access.access.user.id).maybeSingle()
+  if (error) return NextResponse.json({ error: "Unable to verify training run" }, { status: 500 })
+  if (!run) return NextResponse.json({ error: "Training run not found" }, { status: 404 })
+  const body = await request.json().catch(() => null)
+  if (!isRoot(run) || !Number.isInteger(body?.attempt_count) || body.attempt_count !== run.attempt_count)
+    return NextResponse.json({ error: "Refresh the Study to act on the current training attempt" }, { status: 409 })
+  if (!["queued", "validating", "training", "evaluating", "cancelling"].includes(run.status))
+    return NextResponse.json({ error: "Training run is already terminal" }, { status: 409 })
+  const updated = await changeAttempt(access.access.supabase, run, false)
+  if (!updated) return NextResponse.json({ error: "Training state changed or could not be verified. Refresh the Study." }, { status: 409 })
+  return NextResponse.json({ run: visibleRun(updated, access.access.user.id) }, { status: 200 })
 }

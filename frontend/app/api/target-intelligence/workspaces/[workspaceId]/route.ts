@@ -1,3 +1,4 @@
+import { publishedHistory } from "@/lib/workspace-publication"
 import { apiError, apiOk, requestId } from "@/lib/target-intelligence/api-response"
 import { isStudyStep } from "@/lib/target-intelligence/workspace-contracts"
 import { getWorkspaceAccess, targetDisplayName } from "@/lib/target-intelligence/workspace-server"
@@ -34,12 +35,13 @@ export async function GET(_request: Request, context: { params: Promise<{ worksp
     supabase.from("ti_workspace_targets").select("id,workspace_id,report_id,target_key,target_snapshot,added_by,created_at").eq("workspace_id", workspaceId).order("created_at"),
     supabase.from("ti_workspace_members").select("id,user_id,role,accepted_at,revoked_at,created_at").eq("workspace_id", workspaceId).is("revoked_at", null).order("created_at"),
     supabase.from("ti_training_datasets").select("id,status,record_count,dataset_version,workspace_target_id,created_at").eq("workspace_id", workspaceId).order("created_at", { ascending: false }),
-    supabase.from("ti_training_runs").select("id,status,progress_stage,progress_percent,task_type,architecture,created_at").eq("workspace_id", workspaceId).order("created_at", { ascending: false }).limit(20),
-    supabase.from("ti_model_artifacts").select("id,status,model_family,task_type,architecture,created_at").eq("workspace_id", workspaceId).order("created_at", { ascending: false }),
+    supabase.from("ti_training_runs").select("id,status", { count: "exact" }).eq("workspace_id", workspaceId).is("parent_run_id", null).in("execution_scope", ["parent", "single"]).order("queued_at", { ascending: false }).order("id").limit(1),
+    publishedHistory(supabase, workspaceId, result.access.user.id, true).catch(() => null),
     supabase.from("ti_model_deployments").select("id,status,name,task_type,architecture,created_at").eq("workspace_id", workspaceId).order("created_at", { ascending: false }),
     supabase.from("ti_audit_events").select("id,event_type,details,actor_user_id,created_at").eq("workspace_id", workspaceId).order("created_at", { ascending: false }).limit(25),
   ])
 
+  if (!artifacts || runs.error) return apiError("Unable to verify Study training history", 500, "training_history_failed", currentRequestId)
   const targetRows = (targets.data || []) as DetailTarget[]
   return apiOk({
     workspace,
@@ -51,8 +53,8 @@ export async function GET(_request: Request, context: { params: Promise<{ worksp
       target_count: targetRows.length,
       target_names: targetRows.map((target) => targetDisplayName(target.target_snapshot)),
       dataset_count: datasets.data?.length || 0,
-      training_run_count: runs.data?.length || 0,
-      model_candidate_count: artifacts.data?.length || 0,
+      training_run_count: runs.count || 0,
+      model_candidate_count: artifacts.length,
       deployment_count: deployments.data?.length || 0,
       latest_dataset_status: datasets.data?.[0]?.status || "not_started",
       latest_training_status: runs.data?.[0]?.status || "not_started",

@@ -59,10 +59,56 @@ def process(client, strategy="mean", sample=False):
     return body["data_id"], saved
 
 
+def _scope_and_current(client, slot=None):
+    with client.session_transaction() as session:
+        scope = (session[server.TASK_OWNER_SESSION_KEY], session.sid)
+    state = server.modelbench.scopes.get(scope, {})
+    return scope, state.get("slots", {}).get(slot)
+
+
+def _seed_base(client, data_id):
+    """Create a successful owned base for isolated tuning checks."""
+    scope, current = _scope_and_current(client)
+    if current and server.modelbench.tasks.get(current, {}).get("status") == "complete":
+        return current
+    reservation = server.modelbench.reserve(scope, {
+        "type": "training", "data_id": data_id, "expected_task_id": current,
+    })
+    server.modelbench.claim(scope, "training", reservation)
+    processed = server.modelbench.data[data_id]["processed_data"]
+    server.run_training_task(
+        reservation["task_id"],
+        {"processed_data": processed, "owner_id": scope[0], "attempt": reservation},
+        {"model_names": [MODEL]},
+    )
+    assert server.modelbench.tasks[reservation["task_id"]]["status"] == "complete"
+    return reservation["task_id"]
+
+
+def _reserve(client, route, data_id):
+    tuning = route != "train"
+    _, current = _scope_and_current(client, MODEL if tuning else None)
+    body = {
+        "type": "tuning" if tuning else "training",
+        "data_id": data_id,
+        "expected_task_id": current,
+    }
+    if tuning:
+        body.update(model_name=MODEL, base_task_id=_seed_base(client, data_id))
+    response = client.post(BASE + "cancel", json=body)
+    assert response.status_code == 200, response.get_json()
+    return response.get_json()
+
+
 def submit(client, route, **params):
-    response = client.post(BASE + route, json={**ROUTES[route], **params})
+    data_id = params.get("data_id")
+    if data_id is None:
+        with client.session_transaction() as session:
+            data_id = session.get("data_id")
+    reservation = _reserve(client, route, data_id)
+    response = client.post(BASE + route, json={**ROUTES[route], **params, **reservation})
     assert response.status_code == 202, response.get_json()
-    task_id = response.get_json()["task_id"]
+    task_id = reservation["task_id"]
     return task_id, client.get(BASE + "task-status/" + task_id).get_json()
 
 
@@ -107,7 +153,7 @@ def test_categories_are_learned_per_fit_and_survive_download(client, monkeypatch
     for route in ROUTES:
         fits.clear()
         tuning = route != "train"
-        _, task = submit(client, route, data_id=body["data_id"])
+        task_id, task = submit(client, route, data_id=body["data_id"])
         assert task["status"] == "complete", task
         assert fits == (folds * 2 if tuning else []) + [categories]
         result = task["result"] if tuning else task["result"][MODEL]
@@ -120,7 +166,7 @@ def test_categories_are_learned_per_fit_and_survive_download(client, monkeypatch
         assert set(result["plots"]["fi"]["features"]) <= set(names)
         assert json.loads(next(tmp_path.rglob(result["metadata_path"])).read_text())["preprocessing"] == policy
         download = "/download-tuned-model" if tuning else "/download-model"
-        with client.get(download, query_string={"model_name": MODEL}) as response:
+        with client.get(download, query_string={"model_name": MODEL, "task_id": task_id}) as response:
             restored = joblib.load(io.BytesIO(response.data))
         encoded = restored.named_steps["features"]
         assert encoded.get_feature_names_out().tolist() == names
@@ -137,7 +183,12 @@ def test_feature_settings_bound_before_submission(client, route, monkeypatch):
     monkeypatch.setattr(server.executor, "submit", lambda *args: queued.append(args))
 
     def post(**extra):
-        return client.post(BASE + route, json={**ROUTES[route], **extra})
+        data_id = extra.get("data_id")
+        if data_id is None:
+            with client.session_transaction() as session:
+                data_id = session.get("data_id")
+        reservation = _reserve(client, route, data_id)
+        return client.post(BASE + route, json={**ROUTES[route], **extra, **reservation})
 
     data_id, _ = process(client)
     for extra in ({"use_physchem": {"descriptors": ["TPSA"]}},
@@ -254,7 +305,7 @@ def test_browser_matrix_and_reload(client, monkeypatch, tmp_path, strategy, samp
         path = next(tmp_path.rglob(result["download_path"]))
         assert json.loads(path.with_name(result["metadata_path"]).read_text())["preprocessing"] == policy
         download = "/download-tuned-model" if tuning else "/download-model"
-        with client.get(download, query_string={"model_name": MODEL}) as response:
+        with client.get(download, query_string={"model_name": MODEL, "task_id": task_id}) as response:
             restored = joblib.load(io.BytesIO(response.data))
         query = X.loc[test]
         assert list(restored.feature_names_in_) == list(X.columns)
@@ -281,7 +332,7 @@ def test_browser_matrix_and_reload(client, monkeypatch, tmp_path, strategy, samp
             kind = "tuning" if tuning else "training"
             assert client.post(BASE + "update-session-data", json={"type": kind, "task_id": task_id}).status_code == 200
             report = "/download-tuning-report" if tuning else "/download-base-report"
-            html = client.get(report, query_string={"model_name": MODEL}).get_data(as_text=True)
+            html = client.get(report, query_string={"model_name": MODEL, "task_id": task_id}).get_data(as_text=True)
             assert "Fitted preprocessing" in html and "SMOTETomek" in html and "train_after_sampling" in html
 
 
@@ -292,10 +343,12 @@ def test_stale_foreign_expired_and_conflicting_requests_never_queue(client, monk
     monkeypatch.setattr(server.executor, "submit", lambda *_: pytest.fail("invalid job submitted"))
 
     def post(**options):
-        return client.post(BASE + route, json={**ROUTES[route], **options})
+        reservation = _reserve(client, route, options.get("data_id"))
+        return client.post(BASE + route, json={**ROUTES[route], **options, **reservation})
 
-    for invalid in (first, None, ""):
-        assert post(data_id=invalid).status_code == 403
+    for invalid, expected in ((first, 403), (None, 400), ("", 400)):
+        reservation = _reserve(client, route, current)
+        assert client.post(BASE + route, json={**ROUTES[route], **reservation, "data_id": invalid}).status_code == expected
     for options in ({"use_resampling": True}, {"use_resampling": "false"}, {"missing_strategy": "mean"},
                     {"physchem": {"missing_strategy": "zero"}}, {"use_physchem": False}):
         assert post(data_id=current, **options).status_code == 400
@@ -303,13 +356,14 @@ def test_stale_foreign_expired_and_conflicting_requests_never_queue(client, monk
         with other.session_transaction() as session:
             session["data_id"] = current
             session[server.TASK_OWNER_SESSION_KEY] = "foreign" * 8
-        assert other.post(BASE + route, json={**ROUTES[route], "data_id": current}).status_code == 400
+        assert other.post(BASE + route, json={**ROUTES[route], "data_id": current}).status_code == 403
     monkeypatch.setattr(server, "processed_data_store", server.BoundedTTLStore(max_entries=1, ttl_seconds=60))
-    assert post(data_id=current).status_code == 400
+    assert client.post(BASE + route, json={**ROUTES[route], "data_id": current}).status_code == 400
 
 
 def test_validation_before_publish_and_upload_invalidation(client):
     data_id, _ = process(client)
+    reservation = _reserve(client, "train", data_id)
     for options in ({"use_resampling": "true"}, {"use_physchem": {"missing_strategy": None}},
                     {"use_physchem": {"descriptors": ["unknown"]}}, {"use_physchem": {"descriptors": []}},
                     {"use_physchem": {"descriptors": ["MolWt", "MolWt"]}}):
@@ -318,7 +372,7 @@ def test_validation_before_publish_and_upload_invalidation(client):
         assert session["data_id"] == data_id
     data = io.BytesIO(b"smiles,bioactivity_class\nCCO,Active\nCCN,Inactive\n")
     assert client.post(BASE + "upload", data={"files": (data, "new.csv")}).status_code == 200
-    assert client.post(BASE + "train", json={**ROUTES["train"], "data_id": data_id}).status_code == 403
+    assert client.post(BASE + "train", json={**ROUTES["train"], "data_id": data_id, **reservation}).status_code == 403
 
 
 @pytest.mark.parametrize("route", ROUTES)
@@ -338,18 +392,28 @@ def test_legacy_data_and_infeasible_fit(client, tmp_path, route):
 
 
 def test_insufficient_folds_and_nonfinite_search_publish_nothing(client, monkeypatch, tmp_path):
-    _, saved = process(client)
+    data_id, saved = process(client)
+    base_id = _seed_base(client, data_id)
+
+    def artifacts():
+        return {path: path.read_bytes() for path in tmp_path.rglob("*.pkl*")}
+
+    # Tuning requires a successful base. Neither failure may replace it or publish a new fit.
+    before = artifacts()
+    assert {path.name for path in before} == {f"model_{MODEL}.pkl", f"model_{MODEL}.pkl.metadata.json"}
+    assert all(path.parent.name == base_id for path in before)
     original = saved["y"]
     saved["y"] = pd.Series([0] * 57 + [1] * 3).to_json(orient="split")
     _, task = submit(client, "tune-hyperparameters")
     assert task["status"] == "error" and "three training rows" in task["error"]
+    assert "result" not in task and artifacts() == before
     saved["y"] = original
     monkeypatch.setattr(server, "GridSearchCV", lambda **kw: GridSearchCV(
         **{**kw, "scoring": lambda *_: np.nan, "n_jobs": 1}))
     with pytest.warns(UserWarning, match="non-finite"):
         _, task = submit(client, "tune-hyperparameters")
     assert task["status"] == "error" and "finite score" in task["error"]
-    assert not list(tmp_path.rglob("*.pkl*"))
+    assert "result" not in task and artifacts() == before
 
 
 def test_held_out_features_do_not_change_tuning_or_refitted_statistics(client, tmp_path):
@@ -388,8 +452,13 @@ def test_signed_in_snapshot_is_lost_on_account_change(client, monkeypatch):
         "use_resampling": False,
     }).get_json()
     params = {**ROUTES["train"], "data_id": processed["data_id"]}
-    queued = client.post(BASE + "train", headers=headers, json=params)
-    task_id = queued.get_json()["task_id"]
+    reservation = client.post(BASE + "cancel", headers=headers, json={
+        "type": "training", "data_id": processed["data_id"], "expected_task_id": None,
+    })
+    assert reservation.status_code == 200, reservation.get_json()
+    queued = client.post(BASE + "train", headers=headers, json={**params, **reservation.get_json()})
+    assert queued.status_code == 202, queued.get_json()
+    task_id = reservation.get_json()["task_id"]
     task = client.get(BASE + "task-status/" + task_id, headers=headers).get_json()
     assert task["result"][MODEL]["artifact_metadata"]["preprocessing"]["fill_value"] == 0
     other = {"Authorization": "Bearer other-account"}

@@ -1,10 +1,13 @@
 import json
+from copy import deepcopy
 from pathlib import Path
 
 import pytest
 
 from services.workspace_training import load_workspace_fitted_references
-from services.workspace_training_jobs import TrainingCancelled, _check_cancel, _load_training_inputs, process_training_run
+from services.workspace_training_jobs import (
+    _load_training_inputs, process_pending_training_runs, process_training_run, published_artifact_root,
+)
 
 
 def _records():
@@ -26,8 +29,8 @@ class FakeTrainingStore:
             "model_names": ["random_forest"],
             "status": "queued",
             "cancel_requested": False,
-            "attempt_count": 1,
-            "expires_at": None,
+            "attempt_count": 1, "execution_scope": "single", "parent_run_id": None, "artifact_ids": [],
+            "expires_at": "2099-01-01T00:00:00+00:00",
         }
         self.artifacts = []
 
@@ -40,15 +43,33 @@ class FakeTrainingStore:
 
     def request(self, method, path, *, params=None, payload=None):
         if path == "ti_model_artifacts" and method == "POST":
-            self.artifacts = list(payload or [])
-            return [{"id": f"artifact-{index}"} for index, _ in enumerate(self.artifacts, start=1)]
-        if path == "ti_training_runs" and method == "GET":
-            return [self.run]
-        if path == "ti_training_runs" and method == "PATCH":
-            if params and params.get("status") == "eq.queued" and self.run["status"] != "queued":
-                return []
-            self.run.update(payload or {})
-            return [self.run]
+            self.artifacts.extend(deepcopy(payload))
+            return deepcopy(payload)
+        if path == "ti_training_runs":
+            def matches(row):
+                for key, condition in (params or {}).items():
+                    if key in {"order", "limit"}:
+                        continue
+                    value = row.get(key)
+                    if condition == "is.null":
+                        if value is not None:
+                            return False
+                    elif condition.startswith("in.("):
+                        if value not in condition[4:-1].split(","):
+                            return False
+                    elif condition.startswith("gt."):
+                        if not value or value <= condition[3:]:
+                            return False
+                    elif condition != f"eq.{str(value).lower() if isinstance(value, bool) else value}":
+                        return False
+                return True
+            rows = [row for row in [self.run, *getattr(self, "children", []), *getattr(self, "later", [])] if matches(row)]
+            if params and "limit" in params:
+                rows = rows[:int(params["limit"])]
+            if method == "PATCH":
+                for row in rows:
+                    row.update(deepcopy(payload))
+            return deepcopy(rows)
         if path == "ti_training_datasets" and method == "GET":
             return [{
                 "id": self.run["dataset_ids"][0],
@@ -59,37 +80,29 @@ class FakeTrainingStore:
             }]
         if path == "ti_workspace_targets" and method == "GET":
             return [{"id": "00000000-0000-0000-0000-000000000030", "target_key": "P12345", "target_snapshot": {"identifiers": {"uniprot": "P12345"}}}]
-        if path == "ti_model_artifacts" and method == "POST":
-            self.artifacts = [{"id": f"artifact-{index}"} for index, _ in enumerate(payload or [], start=1)]
-            return self.artifacts
         raise AssertionError(f"Unexpected {method} {path} request")
 
 
 class BothTrainingStore(FakeTrainingStore):
     def __init__(self):
         super().__init__()
-        parent_id = self.run["id"]
         self.run.update({"architecture": "both", "dataset_ids": ["00000000-0000-0000-0000-000000000020", "00000000-0000-0000-0000-000000000021"], "execution_scope": "parent"})
-        self.children = [
+
+    @property
+    def children(self):
+        # Snapshot the final fixture configuration after the test selects its task.
+        if not hasattr(self, "_children"):
+            self._children = self._make_children()
+        return self._children
+
+    def _make_children(self):
+        parent_id = self.run["id"]
+        return [
             {**self.run, "id": "00000000-0000-0000-0000-000000000011", "parent_run_id": parent_id, "architecture": "separate_models", "execution_scope": "separate_child"},
             {**self.run, "id": "00000000-0000-0000-0000-000000000012", "parent_run_id": parent_id, "architecture": "pooled_multitarget", "execution_scope": "pooled_child"},
         ]
 
     def request(self, method, path, *, params=None, payload=None):
-        if path == "ti_training_runs" and method == "GET":
-            if params and "parent_run_id" in params:
-                return self.children
-            if params and params.get("id"):
-                requested = str(params["id"]).removeprefix("eq.")
-                return [row for row in [self.run, *self.children] if row["id"] == requested]
-            return [self.run, *self.children]
-        if path == "ti_training_runs" and method == "PATCH":
-            requested = str((params or {}).get("id", "")).removeprefix("eq.")
-            rows = [row for row in [self.run, *self.children] if row["id"] == requested]
-            if not rows or ((params or {}).get("status") == "eq.queued" and rows[0]["status"] != "queued"):
-                return []
-            rows[0].update(payload or {})
-            return rows
         if path == "ti_training_datasets" and method == "GET":
             base = [
                 {"id": self.run["dataset_ids"][0], "workspace_target_id": "00000000-0000-0000-0000-000000000030", "status": "ready_for_training"},
@@ -134,12 +147,8 @@ def test_training_job_rejects_pooled_run_with_one_target(monkeypatch, tmp_path: 
 def test_training_job_honors_cancellation_request():
     store = FakeTrainingStore()
     store.run["cancel_requested"] = True
-    try:
-        _check_cancel(store, store.run["id"])
-    except TrainingCancelled:
-        assert store.run["status"] == "cancelled"
-    else:
-        raise AssertionError("Expected cancellation request to stop the worker")
+    assert process_training_run(store.run["id"], store=store)["status"] == "cancelled"
+    assert store.run["status"] == "cancelled"
 
 
 def test_both_training_persists_parent_and_child_scope_results(monkeypatch, tmp_path: Path):
@@ -339,7 +348,7 @@ def test_training_reconciles_mixed_evidence_across_datasets(monkeypatch, include
     def train(records, **kwargs):
         assert include_control
         assert [(row["smiles"], row["bioactivity_class"]) for row in records] == [("CCN", "Active")]
-        return {"task_type": kwargs["task_type"], "architecture": kwargs["architecture"], "candidates": {}}
+        return {"task_type": kwargs["task_type"], "architecture": kwargs["architecture"], "candidates": {"random_forest": {"artifact_path": "mock.joblib"}}}
 
     monkeypatch.setattr("services.workspace_training_jobs.train_workspace_dataset", train)
     if include_control:
@@ -765,3 +774,234 @@ def test_study_rejects_alias_conflicts_with_stored_evidence_before_features(monk
                 assert store.run["status"] == "failed"
                 assert error in store.run["last_error"]
                 assert store.artifacts == []
+
+
+@pytest.fixture
+def synthetic_fit(monkeypatch):
+    from services import workspace_training_jobs as jobs
+
+    records = [{"target_identity": key, "workspace_target_id": key} for key in ("X", "Y")]
+    monkeypatch.setattr(jobs, "_load_training_inputs", lambda *_: (records, {}))
+    monkeypatch.setattr(jobs, "train_workspace_dataset", lambda rows, **kw: {
+        "architecture": kw["architecture"], "task_type": kw["task_type"],
+        "candidates": {"random_forest": {"artifact_path": "synthetic.joblib"}},
+    })
+
+
+@pytest.mark.parametrize("state, expected", [
+    ("expired", "expired"), ("legacy", "failed"), ("cancel", "cancelled"),
+    ("missing", "failed"), ("foreign", "failed"), ("ahead", "failed"),
+])
+def test_unverified_scopes_leave_queue_without_blocking_next_job(synthetic_fit, state, expected):
+    store = BothTrainingStore()
+    for child in store.children:
+        child.update(status="completed", result_summary={"previous": True})
+    store.run.update(attempt_count=2, artifact_ids=["old"], result_summary={"previous": True})
+    if state == "expired":
+        store.run["expires_at"] = "2000-01-01T00:00:00+00:00"
+    elif state == "cancel":
+        store.run["cancel_requested"] = True
+    elif state == "missing":
+        store.children.pop()
+    elif state in {"foreign", "ahead"}:
+        for child in store.children:
+            child.update(status="queued", attempt_count=2)
+        store.children[0].update({"user_id": "other"} if state == "foreign" else {"attempt_count": 3})
+    original = deepcopy(store.children)
+    later = FakeTrainingStore().run
+    later["id"] = "later"
+    store.later = [later]
+    first, = process_pending_training_runs(limit=1, store=store)
+    assert first["status"] == store.run["status"] == expected
+    assert first["attempt_count"] == 2 and first["completed_at"] and first["last_error"]
+    assert first["artifact_ids"] == [] and first["result_summary"] == {}
+    assert not store.artifacts and later["status"] == "queued" and store.children == original
+    second, = process_pending_training_runs(limit=1, store=store)
+    assert second["id"] == "later" and second["status"] == "ready_for_review"
+    assert store.artifacts and all(published_artifact_root(store, row)["id"] == "later" for row in store.artifacts)
+    assert process_pending_training_runs(limit=1, store=store) == []
+
+
+@pytest.mark.parametrize("race", ["claim", "retry", "publish", "owner"])
+def test_stale_queue_reader_cannot_retire_another_workers_run(monkeypatch, race):
+    store = BothTrainingStore()
+    request = store.request
+    snapshot = []
+
+    def concurrent(method, path, *, params=None, payload=None):
+        if method == "GET" and "parent_run_id" in params:
+            for child in store.children:
+                child["status"] = "training"
+            if race == "claim":
+                store.run["status"] = "training"
+            elif race == "retry":
+                store.run["attempt_count"] += 1
+            elif race == "publish":
+                store.run.update(status="ready_for_review", artifact_ids=["winner"])
+            else:
+                store.run["user_id"] = "other"
+            snapshot.extend(deepcopy([store.run, *store.children]))
+        assert method == "GET"
+        return request(method, path, params=params, payload=payload)
+
+    monkeypatch.setattr(store, "request", concurrent)
+    process_training_run(store.run["id"], store, expected_attempt=1)
+    assert snapshot == [store.run, *store.children]
+
+
+@pytest.mark.parametrize("fault", [
+    "normal", "before", "after", "empty_ack", "claim_ack", "child_ack", "cancel", "cancel_publish",
+    "expiry", "empty", "partial", "duplicate", "foreign", "wrong_scope", "lost_insert", "child_changed",
+    "cancel_after_insert", "cancel_during_child_write", "cancel_after_children",
+])
+def test_publication_faults(monkeypatch, synthetic_fit, fault):
+    store = BothTrainingStore()
+    request = store.request
+
+    def inject(method, path, *, params=None, payload=None):
+        stage = payload.get("status") if method == "PATCH" else None
+        if stage == "ready_for_review":
+            if fault == "before":
+                raise RuntimeError("before commit")
+            if fault == "cancel_publish":
+                store.run.update(status="cancelling", cancel_requested=True)
+            if fault == "expiry":
+                store.run.update(expires_at="2000-01-01T00:00:00+00:00")
+            if fault == "cancel_after_children":
+                store.run.update(status="cancelled", cancel_requested=True)
+        if stage == "completed" and fault == "cancel_during_child_write":
+            store.run.update(status="cancelled", cancel_requested=True)
+        rows = request(method, path, params=params, payload=payload)
+        if stage == "completed" and fault == "child_changed" and store.children[1]["status"] == "completed":
+            store.children[0].update(status="cancelled", cancel_requested=True)
+        if stage == "evaluating" and fault == "cancel":
+            store.run["cancel_requested"] = True
+        if stage == "ready_for_review" and fault == "empty_ack":
+            return []
+        if (stage, fault) in {("validating", "claim_ack"), ("completed", "child_ack"), ("ready_for_review", "after")}:
+            raise RuntimeError("after commit")
+        if method == "POST":
+            assert all(published_artifact_root(store, row) is None for row in rows)
+            if fault == "cancel_after_insert":
+                store.run.update(status="cancelled", cancel_requested=True)
+            if fault == "lost_insert":
+                raise RuntimeError("lost response")
+            if fault == "empty":
+                return []
+            if fault == "partial":
+                return rows[1:]
+            if fault == "duplicate":
+                rows[0] = rows[1]
+            if fault == "foreign":
+                rows[0]["id"] = "foreign"
+            if fault == "wrong_scope":
+                rows[0]["training_run_id"] = store.run["id"]
+        return rows
+
+    monkeypatch.setattr(store, "request", inject)
+    if fault in {"before", "empty", "partial", "duplicate", "foreign", "wrong_scope", "lost_insert", "child_changed"}:
+        with pytest.raises((RuntimeError, ValueError)):
+            process_training_run(store.run["id"], store)
+        expected = "failed"
+    else:
+        expected = "cancelled" if fault.startswith("cancel") else "expired" if fault == "expiry" else "ready_for_review"
+        assert process_training_run(store.run["id"], store)["status"] == expected
+    assert store.run["status"] == expected
+    success = expected == "ready_for_review"
+    if fault == "child_changed":
+        assert [child["status"] for child in store.children] == ["cancelled", "failed"]
+    else:
+        assert {child["status"] for child in store.children} == ({"completed"} if success else {expected})
+    assert len(store.artifacts) == (0 if fault == "cancel" else 3)
+    assert store.run["artifact_ids"] == ([a["id"] for a in store.artifacts] if success else [])
+    for row in store.artifacts:
+        assert bool(published_artifact_root(store, row)) == success
+
+
+@pytest.mark.parametrize("response", ["empty", "timeout"])
+def test_losing_worker_never_adopts_another_claim(monkeypatch, synthetic_fit, response):
+    store = BothTrainingStore()
+    request = store.request
+
+    def claim(method, path, *, params=None, payload=None):
+        if method == "PATCH" and payload["status"] == "validating":
+            store.run.update(status="validating", result_summary={"claim_id": "different-worker"})
+            if response == "timeout":
+                raise RuntimeError("claim timed out")
+            return []
+        return request(method, path, params=params, payload=payload)
+
+    monkeypatch.setattr(store, "request", claim)
+    process_training_run(store.run["id"], store)
+    assert store.run["result_summary"] == {"claim_id": "different-worker"}
+    assert store.run["status"] == "validating"
+    assert not store.artifacts and all(child["status"] == "queued" for child in store.children)
+
+
+@pytest.mark.parametrize("race", ["training", "completed", "ready_for_review", "exception"])
+def test_late_worker_cannot_change_requeued_attempt(monkeypatch, synthetic_fit, race):
+    store = BothTrainingStore()
+    request = store.request
+    snapshots = []
+
+    def inject(method, path, *, params=None, payload=None):
+        if not snapshots and method == "PATCH" and payload["status"] == ("ready_for_review" if race == "exception" else race):
+            for row in [store.run, *store.children]:
+                row.update(attempt_count=2, status="queued", cancel_requested=False, result_summary={}, artifact_ids=[])
+                snapshots.append(deepcopy(row))
+            if race == "exception":
+                raise RuntimeError("late worker")
+        return request(method, path, params=params, payload=payload)
+
+    monkeypatch.setattr(store, "request", inject)
+    process_training_run(store.run["id"], store, expected_attempt=1)
+    assert snapshots == [store.run, *store.children]
+    old = list(store.artifacts)
+    process_training_run(store.run["id"], store, expected_attempt=1)
+    assert snapshots == [store.run, *store.children]
+    current = process_training_run(store.run["id"], store, expected_attempt=2)
+    assert current["status"] == "ready_for_review"
+    assert len(current["artifact_ids"]) == 3
+    assert all(published_artifact_root(store, row) is None for row in old)
+    assert all(published_artifact_root(store, row) == current for row in store.artifacts[len(old):])
+
+
+@pytest.mark.parametrize("architecture", ["separate_models", "pooled_multitarget", "both"])
+def test_history_needs_successful_matching_root(synthetic_fit, architecture):
+    store = BothTrainingStore() if architecture == "both" else FakeTrainingStore()
+    store.run["architecture"] = architecture
+    process_training_run(store.run["id"], store)
+    for row in store.artifacts:
+        row["model_card"].pop("attempt_count")  # Baseline historical card.
+        assert published_artifact_root(store, row) == store.run
+        if row["workspace_target_id"] == "X":
+            assert published_artifact_root(store, {**row, "workspace_target_id": "Y"}) is None
+        for changes in [
+            {"id": "orphan"}, {"user_id": "foreign"}, {"workspace_id": "foreign"}, {"status": "failed"},
+            {"training_run_id": "missing"}, {"model_card": {"attempt_count": 0}}, {"model_family": "other"},
+            {"model_card": {"training_run_id": "other"}}, {"workspace_target_id": "other"},
+        ]:
+            assert published_artifact_root(store, {**row, **changes}) is None
+        if architecture == "both":
+            child = next(c for c in store.children if c["id"] == row["training_run_id"])
+            for key, value in (("status", "training"), ("attempt_count", 0), ("parent_run_id", "other"),
+                               ("cancel_requested", True), ("execution_scope", "single")):
+                original = child[key]
+                child[key] = value
+                assert published_artifact_root(store, row) is None
+                child[key] = original
+        store.run["cancel_requested"] = True
+        assert published_artifact_root(store, row) is None
+        store.run["cancel_requested"] = False
+        store.run["status"] = "failed"
+        assert published_artifact_root(store, row) is None
+        store.run["status"] = "completed"
+    for group in store.run["result_summary"]["groups"]:
+        group["candidates"]["random_forest"].pop("artifact_id")
+    store.run["result_summary"].pop("attempt_count")
+    assert all(published_artifact_root(store, row) == store.run for row in store.artifacts)
+    store.run["result_summary"]["attempt_count"] = 2
+    assert all(published_artifact_root(store, row) is None for row in store.artifacts)
+    store.run["result_summary"] = {}
+    store.run["model_names"] = ["other_family"]
+    assert all(published_artifact_root(store, row) is None for row in store.artifacts)

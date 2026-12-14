@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto"
 import { expect, test, type Locator, type Page } from "@playwright/test"
 
 // Run against an isolated Next.js instance backed by local Flask, as for preprocessing.test.mjs.
@@ -109,16 +110,35 @@ for (const { label, trained, tuned, expected } of [
 ]) {
   test(label, async ({ page }) => {
     const { button, errors } = await prepare(page)
-    await page.route("**/api/training/update-session-data", route => route.fulfill({ json: {} }))
     for (const [endpoint, fi] of [["train", trained], ["tune-hyperparameters", tuned]] as const) {
       const baseline = endpoint === "train"
-      const report = { metrics: { accuracy: 1 }, plots: { cm: [[6, 0], [0, 6]], fi } }
-      await page.route("**/api/training/" + endpoint, route =>
-        route.fulfill({ status: 202, json: { task_id: endpoint } }))
-      await page.route("**/api/training/task-status/" + endpoint, route =>
-        route.fulfill({ json: { status: "complete", result: baseline ? { [model]: report } : report } }))
+      const reservation = page.waitForResponse("**/api/training/cancel").then(response => response.json())
+      await page.route("**/api/training/" + endpoint, async route => {
+        const { status, ...task } = await reservation
+        expect(status).toBe("reserved")
+        const { kind, ...identity } = task
+        expect(kind).toBe(baseline ? "training" : "tuning")
+        expect(route.request().postDataJSON()).toMatchObject({ ...identity, model_names: [model] })
+        const report = {
+          status: "COMPLETED", metrics: { accuracy: 1 }, plots: { cm: [[6, 0], [0, 6]], fi },
+          artifact_metadata: { ...task, model_name: model, artifact_kind: baseline ? "trained_model" : "tuned_model" },
+        }
+        await page.route("**/api/training/task-status/" + task.task_id, poll => poll.fulfill({
+          json: { ...task, status: "complete", result: baseline ? { [model]: report } : report },
+        }))
+        await route.fulfill({ status: 202, json: { ...task, status: "pending" } })
+      })
       await button(baseline ? /Train Selected Models/ : /Start Hyperparameter Tuning/).click()
-      if (baseline) await button(model).click()
+      if (baseline) {
+        await button(model).click()
+        // Flask cannot reserve tuning for a base fit completed only in the browser.
+        const { task_id, data_id } = await reservation
+        await page.route("**/api/training/cancel", route => {
+          const target = { data_id, base_task_id: task_id, model_name: model }
+          expect(route.request().postDataJSON()).toMatchObject({ ...target, type: "tuning", expected_task_id: null })
+          return route.fulfill({ json: { ...target, kind: "tuning", task_id: randomUUID(), status: "reserved" } })
+        })
+      }
       const prefix = baseline ? "" : "tuned-"
       await expect(page.locator(`#${prefix}cm-chart-${model}`)).toBeVisible()
       await checkChart(page.locator(`#${prefix}fi-chart-${model}`), expected)

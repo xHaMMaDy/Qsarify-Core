@@ -20,6 +20,12 @@ API = "/api/training/"
 
 @pytest.fixture
 def client(monkeypatch, tmp_path):
+    tasks = server.BoundedTTLStore(max_entries=500, ttl_seconds=21600, on_evict=server.discard_artifacts)
+    data = server.BoundedTTLStore(max_entries=100, ttl_seconds=3600)
+    scopes = server.BoundedTTLStore(max_entries=500, ttl_seconds=21600)
+    monkeypatch.setattr(server, "tasks", tasks)
+    monkeypatch.setattr(server, "processed_data_store", data)
+    monkeypatch.setattr(server, "modelbench", server.ModelBenchRuns(scopes, data, tasks))
     monkeypatch.setitem(server.app.config, "MODEL_FOLDER", str(tmp_path))
     monkeypatch.setattr(server.executor, "submit", lambda fn, *args: fn(*args))
     monkeypatch.setattr(server, "get_tuning_param_grids", lambda: {MODEL: {"max_depth": [1, 2]}})
@@ -37,11 +43,24 @@ def submit(client, labels=None, *, tune=False, features=None, **params):
     with client.session_transaction() as session:
         session[server.TASK_OWNER_SESSION_KEY] = owner
         session["data_id"] = data_id
-    server.processed_data_store[data_id] = {"owner_id": owner, "processed_data": {
-        "X": frame.to_json(orient="split"), "y": y.to_json(orient="split"),
-    }}
+        scope = (owner, session.sid)
+    processed = {"X": frame.to_json(orient="split"), "y": y.to_json(orient="split")}
+    generation, _ = server.modelbench.begin_data(scope)
+    assert server.modelbench.finish_data(scope, generation, data_id=data_id, processed=processed)
     route, values = ("tune-hyperparameters", {"model_name": MODEL}) if tune else ("train", {"model_names": [MODEL]})
-    queued = client.post(API + route, json={**values, **params, "data_id": data_id})
+    if tune:
+        base = server.modelbench.reserve(scope, {"type": "training", "data_id": data_id, "expected_task_id": None})
+        server.modelbench.claim(scope, "training", base)
+        base_model = params.get("model_name", MODEL)
+        assert server.modelbench.update(base["task_id"], status="complete",
+                                        result={base_model: {"artifact_metadata": {}}})
+        reservation_body = {"type": "tuning", "data_id": data_id, "base_task_id": base["task_id"],
+                           "model_name": params.get("model_name", MODEL), "expected_task_id": None}
+    else:
+        reservation_body = {"type": "training", "data_id": data_id, "expected_task_id": None}
+    reserved = client.post(API + "cancel", json=reservation_body)
+    assert reserved.status_code == 200, reserved.get_json()
+    queued = client.post(API + route, json={**values, **params, **reserved.get_json()})
     assert queued.status_code == 202, queued.get_json()
     task_id = queued.get_json()["task_id"]
     response = client.get(API + "task-status/" + task_id)
@@ -54,7 +73,8 @@ def submit(client, labels=None, *, tune=False, features=None, **params):
             "task_id": task_id, "type": "tuning" if tune else "training",
         }).status_code == 404
         path = "/download-tuned-model" if tune else "/download-model"
-        assert client.get(path, query_string={"model_name": params.get("model_name", MODEL)}).status_code == 404
+        assert client.get(path, query_string={"model_name": params.get("model_name", MODEL),
+                                               "task_id": task_id}).status_code == 404
     return task
 
 

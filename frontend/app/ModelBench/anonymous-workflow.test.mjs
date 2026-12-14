@@ -25,6 +25,8 @@ test("editing Logistic Regression C sends a numeric training parameter accepted 
   t.after(() => browser.close())
   const page = await browser.newPage({ baseURL: baseURL.href })
 
+  await page.route("**/*", route => new URL(route.request().url()).origin === baseURL.origin
+    ? route.continue() : route.abort())
   await page.goto("/ModelBench")
   await page.locator("#file-input").setInputFiles(csv)
   await page.getByRole("button", { name: "Upload Selected Files" }).click()
@@ -99,4 +101,82 @@ test("Next.js still limits local-only training routes", async (t) => {
   const limited = await client.get(statusPath)
   assert.equal(limited.status(), 429)
   assert.match((await limited.json()).error, /Too many requests/)
+})
+
+test("all four proxies preserve fit identity, session scope and explicit history", { timeout: 120000 }, async t => {
+  const client = await request.newContext({ baseURL: baseURL.href })
+  const other = await request.newContext({ baseURL: baseURL.href })
+  t.after(() => Promise.all([client.dispose(), other.dispose()]))
+  const model = "DecisionTreeClassifier"
+  const post = async (path, data, status = 200) => {
+    const response = await client.post("/api/training/" + path, { data })
+    assert.equal(response.status(), status, await response.text())
+    return response.json()
+  }
+  async function processCsv(buffer) {
+    const upload = await client.post("/api/training/upload", { multipart: { files: { ...csv, buffer } } })
+    assert.equal(upload.status(), 200, await upload.text())
+    return (await post("process-data", features)).data_id
+  }
+  async function fit(data_id, base_task_id, expected = "complete") {
+    const type = base_task_id ? "tuning" : "training"
+    const identity = { data_id, ...(base_task_id ? { base_task_id, model_name: model } : {}) }
+    const reservation = await post("cancel", { ...identity, type, expected_task_id: null })
+    const { task_id } = reservation
+    assert.ok(task_id)
+    assert.deepEqual(reservation, { ...identity, task_id, kind: type, status: "reserved" })
+    const body = { ...identity, task_id, model_names: [model] }
+    const started = await post(base_task_id ? "tune-hyperparameters" : "train", body, 202)
+    assert.deepEqual(started, { ...reservation, status: "pending" })
+    await expect.poll(async () => {
+      const response = await client.get("/api/training/task-status/" + task_id)
+      const result = await response.json()
+      assert.equal(result.task_id, task_id)
+      return result.status
+    }, { timeout: 30000 }).toBe(expected)
+    return task_id
+  }
+
+  const a = await processCsv(csv.buffer)
+  const base = await fit(a)
+  const tuned = await fit(a, base)
+  const files = []
+  for (const [path, id] of [["model", base], ["report", base], ["tuned-model", tuned], ["tuning-report", tuned]]) {
+    const url = "/api/download-" + path + "/" + model
+    const current = url + "?task_id=" + id
+    const response = await client.get(current)
+    assert.equal(response.status(), 200)
+    assert.match(response.headers()["cache-control"], /private, no-store/)
+    assert.ok(response.headers()["content-disposition"].includes(id))
+    const bytes = await response.body()
+    assert.ok(bytes.length)
+    if (path.includes("report")) assert.ok(bytes.toString().includes(id))
+    files.push({ current, bytes, id, path })
+    for (const invalid of [url, current + "&task_id=" + id, current + "&history=0",
+      current.replace(model, "GaussianNB"), url + "?task_id=" + (id === base ? tuned : base)]) {
+      assert.equal((await client.get(invalid)).status(), 404)
+    }
+    assert.equal((await other.get(current)).status(), 404)
+  }
+  const b = await processCsv(Buffer.from(csv.buffer.toString().replaceAll("Inactive", "Active")))
+  const failed = await fit(b, undefined, "error")
+  await post("update-session-data", { type: "training", task_id: base }, 404)
+  for (const { current, bytes, id, path } of files) {
+    assert.equal((await client.get(current)).status(), 404)
+    assert.equal((await client.get(current.replace(id, failed))).status(), 404)
+    const history = current + "&history=1"
+    assert.equal((await other.get(history)).status(), 404)
+    const retained = await client.get(history)
+    assert.equal(retained.status(), 200)
+    assert.match(retained.headers()["content-disposition"], /history_/)
+    if (path.includes("report")) assert.match(await retained.text(), new RegExp("Historical .*" + id))
+    else assert.deepEqual(await retained.body(), bytes)
+    assert.equal((await client.get(current)).status(), 404)
+  }
+  const c = await fit(await processCsv(csv.buffer))
+  assert.notEqual(c, base)
+  assert.equal((await client.get(files[0].current.replace(base, c))).status(), 200)
+  assert.equal((await client.get(files[0].current)).status(), 404)
+  await post("reset", {})
+  assert.equal((await client.get(files[0].current.replace(base, c))).status(), 404)
 })

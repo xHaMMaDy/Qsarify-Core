@@ -10,9 +10,11 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: "Request body must contain a JSON object." }, { status: 400 })
     }
 
-    // Transform parameter names to match Flask expectations
-    if (Array.isArray(body.model_names) && body.model_names.length > 0) {
-      body.model_name = body.model_names[0]
+    // Accept the existing single-selection control only with its exact model identity.
+    if (body.model_names !== undefined) {
+      if (!Array.isArray(body.model_names) || body.model_names.length !== 1 || body.model_names[0] !== body.model_name) {
+        return NextResponse.json({ error: "Specify exactly the reserved model." }, { status: 400 })
+      }
       delete body.model_names
     }
 

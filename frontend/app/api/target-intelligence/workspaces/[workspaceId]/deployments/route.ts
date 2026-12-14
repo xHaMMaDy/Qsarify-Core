@@ -1,3 +1,4 @@
+import { publishedArtifact } from "@/lib/workspace-publication"
 import { NextRequest, NextResponse } from "next/server"
 import { getFlaskHeaders, getFlaskUrl } from "@/lib/flask-proxy"
 import { getWorkspaceAccess, isWorkspaceV2Enabled, recordWorkspaceAudit } from "@/lib/target-intelligence/workspace-server"
@@ -15,39 +16,42 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
   const supabase = access.access.supabase
   const user = access.access.user
   const body = await request.json().catch(() => null) as { artifact_id?: string; confirm_deployment?: boolean; name?: string; display_name?: string; description?: string; scientific_notes?: string; public_slug?: string; visibility?: string; allow_public_predictions?: boolean; allow_public_download?: boolean; public_prediction_modes?: unknown; public_requests_per_minute?: number; public_batch_limit?: number } | null
-  if (!body?.confirm_deployment || !UUID.test(body.artifact_id || "")) return NextResponse.json({ error: "Explicit deployment confirmation and artifact_id are required" }, { status: 409 })
+  if (body?.confirm_deployment !== true || typeof body.artifact_id !== "string" || !UUID.test(body.artifact_id)) return NextResponse.json({ error: "Explicit deployment confirmation and artifact_id are required" }, { status: 409 })
 
-  const artifact = await supabase
-    .from("ti_model_artifacts")
-    .select("id, workspace_id, dataset_id, task_type, architecture, model_family, status, target_vocabulary, model_card")
-    .eq("id", body.artifact_id)
-    .eq("workspace_id", workspaceId)
-    .eq("status", "approved")
-    .maybeSingle()
-  if (artifact.error) return NextResponse.json({ error: "Unable to verify artifact approval" }, { status: 500 })
-  if (!artifact.data) return NextResponse.json({ error: "Only an approved model artifact can be deployed" }, { status: 409 })
+  const artifact = await publishedArtifact(supabase, workspaceId, body.artifact_id)
+  if (!artifact || artifact.user_id !== user.id || artifact.status !== "approved")
+    return NextResponse.json({ error: "Only an approved model artifact can be deployed" }, { status: 409 })
 
   const flaskResponse = await fetch(getFlaskUrl("/api/target-intelligence/deploy"), {
     method: "POST",
     headers: await getFlaskHeaders(request, "application/json"),
-    body: JSON.stringify({ artifact_id: artifact.data.id, workspace_id: workspaceId, confirm_deployment: true }),
+    body: JSON.stringify({ artifact_id: artifact.id, workspace_id: workspaceId, confirm_deployment: true }),
     cache: "no-store",
     signal: request.signal,
   })
   const validation = await flaskResponse.json().catch(() => ({}))
   if (!flaskResponse.ok) return NextResponse.json(validation, { status: flaskResponse.status })
 
-  const latest = await supabase.from("ti_model_deployments").select("deployment_version").eq("artifact_id", artifact.data.id).order("deployment_version", { ascending: false }).limit(1).maybeSingle()
+  const latest = await supabase.from("ti_model_deployments").select("deployment_version").eq("artifact_id", artifact.id).order("deployment_version", { ascending: false }).limit(1).maybeSingle()
   const deploymentVersion = Number(latest.data?.deployment_version || 0) + 1
   const requestedName = typeof body.name === "string" ? body.name.trim().replace(/[\r\n]+/g, " ").slice(0, 120) : ""
-  const name = requestedName || `${artifact.data.model_family} ${artifact.data.task_type} model`
+  const name = requestedName || `${artifact.model_family} ${artifact.task_type} model`
   const slugCandidate = typeof body.public_slug === "string" ? body.public_slug.trim().toLowerCase().replace(/[^a-z0-9-]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 80) : ""
-  const publicSlug = slugCandidate.length >= 3 ? slugCandidate : `${name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 60)}-${artifact.data.id.slice(0, 8)}`
+  const publicSlug = slugCandidate.length >= 3 ? slugCandidate : `${name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 60)}-${artifact.id.slice(0, 8)}`
   const visibility = body.visibility === "public" ? "public" : "unlisted"
   const modes = Array.isArray(body.public_prediction_modes) ? body.public_prediction_modes.filter((value): value is string => value === "single" || value === "bulk") : ["single", "bulk"]
+  // Worker validation may be slow. Recheck approval and publication before registration.
+  const live = await publishedArtifact(supabase, workspaceId, artifact.id)
+  if (!live || live.status !== "approved" || live.user_id !== user.id
+      || live.root_run_id !== artifact.root_run_id || live.attempt_count !== artifact.attempt_count
+      || live.training_run_id !== artifact.training_run_id || live.workspace_target_id !== artifact.workspace_target_id
+      || validation.artifact_id !== artifact.id || validation.workspace_id !== workspaceId
+      || validation.model_family !== live.model_family || validation.task_type !== live.task_type
+      || validation.architecture !== live.architecture)
+    return NextResponse.json({ error: "The approved candidate could not be verified" }, { status: 409 })
   const inserted = await supabase.from("ti_model_deployments").insert({
     workspace_id: workspaceId,
-    artifact_id: artifact.data.id,
+    artifact_id: artifact.id,
     user_id: user.id,
     deployment_version: deploymentVersion,
     name,
@@ -76,7 +80,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
   // Mark the source candidate as deployed only after the ready registration is
   // durable. If this secondary update fails, the deployment remains usable and
   // can be reconciled from the registry without exposing the artifact path.
-  await supabase.from("ti_model_artifacts").update({ status: "deployed" }).eq("id", artifact.data.id).eq("user_id", user.id).eq("status", "approved")
-  await recordWorkspaceAudit(supabase, workspaceId, user.id, "deployment_created", { deployment_id: inserted.data.id, artifact_id: artifact.data.id, visibility })
+  await supabase.from("ti_model_artifacts").update({ status: "deployed" }).eq("id", artifact.id).eq("user_id", user.id).eq("status", "approved")
+  await recordWorkspaceAudit(supabase, workspaceId, user.id, "deployment_created", { deployment_id: inserted.data.id, artifact_id: artifact.id, visibility })
   return NextResponse.json({ deployment: inserted.data, public_url: `/p/${inserted.data.id}`, requires_prediction_review: true }, { status: 201 })
 }
