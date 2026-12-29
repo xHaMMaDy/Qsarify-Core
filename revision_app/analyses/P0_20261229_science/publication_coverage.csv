@@ -1,0 +1,11 @@
+target,population,groups,observations,normalized_doi_missing_groups,normalized_doi_distinct,normalized_doi_max_groups_per_id,normalized_pmid_missing_groups,normalized_pmid_distinct,normalized_pmid_max_groups_per_id,neither_id_groups,distinct_vectors
+AChE,Q_full_309,115,115,21,10,18,21,10,18,21,115
+AChE,Q_no_fitted_vector_301,113,113,20,10,18,20,10,18,20,113
+BACE1,Q_full_309,108,108,54,5,17,54,5,17,54,107
+BACE1,Q_no_fitted_vector_301,103,103,51,5,17,51,5,17,51,102
+COX-2,Q_full_309,35,36,0,3,20,0,3,20,0,35
+COX-2,Q_no_fitted_vector_301,35,36,0,3,20,0,3,20,0,35
+MAO-B,Q_full_309,45,45,0,2,35,0,2,35,0,45
+MAO-B,Q_no_fitted_vector_301,44,44,0,2,34,0,2,34,0,44
+VISFATIN,Q_full_309,6,7,0,2,4,0,2,4,0,6
+VISFATIN,Q_no_fitted_vector_301,6,7,0,2,4,0,2,4,0,6

@@ -1,0 +1,11 @@
+{
+  "citation_correctness": 1.0,
+  "mean_reciprocal_rank": 0.95,
+  "ndcg_at_10": 0.8059011392842106,
+  "normalization_f1": 0.467649303311068,
+  "precision_at_1": 0.9,
+  "precision_at_5": 0.505,
+  "recall_at_10": 0.8208333333333333,
+  "selective_normalization_coverage": 0.195,
+  "selective_normalization_f1": 0.37684523809523807
+}

@@ -1,0 +1,17 @@
+component,population,test_cases,train_cases,shared_exact_profiles,test_accessions,shared_accessions,test_rows_with_accession_in_train
+"component:TI-STARTER-001,TI-STARTER-002,TI-STARTER-003,TI-STARTER-004",reviewed-v1,4,16,0,24,0,0
+"component:TI-STARTER-001,TI-STARTER-002,TI-STARTER-003,TI-STARTER-004",frozen-archive,4,16,0,24,0,0
+"component:TI-STARTER-005,TI-STARTER-006",reviewed-v1,2,18,0,10,3,6
+"component:TI-STARTER-005,TI-STARTER-006",frozen-archive,2,18,0,10,3,6
+"component:TI-STARTER-007,TI-STARTER-008",reviewed-v1,2,18,0,12,4,6
+"component:TI-STARTER-007,TI-STARTER-008",frozen-archive,2,18,0,12,4,6
+"component:TI-STARTER-009,TI-STARTER-010",reviewed-v1,2,18,0,12,5,8
+"component:TI-STARTER-009,TI-STARTER-010",frozen-archive,2,18,0,12,5,8
+"component:TI-STARTER-011,TI-STARTER-012",reviewed-v1,2,18,0,10,0,0
+"component:TI-STARTER-011,TI-STARTER-012",frozen-archive,2,18,0,10,0,0
+"component:TI-STARTER-013,TI-STARTER-014",reviewed-v1,2,18,0,12,1,2
+"component:TI-STARTER-013,TI-STARTER-014",frozen-archive,2,18,0,12,1,2
+"component:TI-STARTER-015,TI-STARTER-016",reviewed-v1,2,18,0,13,4,8
+"component:TI-STARTER-015,TI-STARTER-016",frozen-archive,2,18,0,13,4,8
+"component:TI-STARTER-017,TI-STARTER-018,TI-STARTER-019,TI-STARTER-020",reviewed-v1,4,16,0,23,3,6
+"component:TI-STARTER-017,TI-STARTER-018,TI-STARTER-019,TI-STARTER-020",frozen-archive,4,16,0,23,3,6

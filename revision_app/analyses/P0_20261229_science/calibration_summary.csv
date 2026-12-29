@@ -1,0 +1,6 @@
+analysis,selected_count,hit_count,candidate_count,gold_count,scored_count,abstained_count,below_threshold_count,mean_selective_f1,min_selective_f1,max_selective_f1,mean_coverage,min_coverage,max_coverage
+historical,82,55,188,75,183,5,101,0.6786562049062049,0.0,1.0,0.43333333333333335,0.1,0.8
+reviewed-grouped,82,53,188,75,188,0,106,0.6541540404040403,0.0,1.0,0.43333333333333335,0.1,0.8
+reviewed-grouped-quarantine,86,55,188,75,188,0,102,0.6682016594516594,0.0,1.0,0.45333333333333337,0.1,0.8
+frozen-v1-only,82,53,188,75,183,5,101,0.6541540404040403,0.0,1.0,0.43333333333333335,0.1,0.8
+frozen-aligned,86,57,188,75,188,0,102,0.7103445165945166,0.4444444444444444,1.0,0.45333333333333337,0.1,0.8
