@@ -27,7 +27,7 @@ WEB_FILES = {
 WEB_DIRS = {"frontend/app", "frontend/components", "frontend/hooks", "frontend/lib", "frontend/public",
             "frontend/styles", "backend/services", "backend/templates"}
 WORKER_SERVICES = {"isolated_model_worker.py", "isolated_model_worker_server.py",
-                   "applicability_domain.py", "workspace_training.py"}
+                   "applicability_domain.py", "workspace_training.py", "artifact_contract.py"}
 WEB_CONFIG = {"Dockerfile", "README.md", ".dockerignore", "docker/start.sh", "docker/nginx.conf", "docker/storage_check.py"}
 TOKEN_PATTERN = re.compile(
     rb"-----BEGIN [A-Z ]*PRIVATE KEY-----|\b(?:hf_[A-Za-z0-9]{25,}|cfat_[A-Za-z0-9_-]{20,}|"
@@ -37,6 +37,7 @@ TOKEN_PATTERN = re.compile(
 PUBLIC_ORIGINS = ("https://qsarify.com", "https://www.qsarify.com")
 ASSET_TYPES = {".css", ".gif", ".ico", ".jpeg", ".jpg", ".js", ".json", ".md", ".mjs", ".png",
                ".svg", ".ts", ".tsx", ".txt", ".webp", ".woff", ".woff2", ".html", ".xml", ".pdf"}
+FRONTEND_PY_ASSETS = {"frontend/app/DataCollection/curate_collection.py"}
 
 
 class ReleaseError(Exception):
@@ -64,7 +65,8 @@ def source_path(target, name):
         if ("/".join(relative.parts[:2]) in WEB_DIRS and len(relative.parts) > 2
                 and all(not part.startswith(".") for part in relative.parts[2:])):
             suffix = relative.suffix.lower()
-            if (relative.parts[0] == "frontend" and suffix in ASSET_TYPES
+            if (relative.parts[0] == "frontend" and (suffix in ASSET_TYPES
+                                                       or normalized in FRONTEND_PY_ASSETS)
                     or relative.parts[0] == "backend" and suffix in {".py", ".html"}):
                 return ROOT / relative
     raise ReleaseError(f"Path is outside the {target} deployment manifest: {name}")
